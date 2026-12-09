@@ -1,0 +1,56 @@
+---
+name: harness-grill
+description: "Use when about to plan a feature, project or change, or whenever a plan rests on unclear decisions: interview the user one question at a time, asking the why behind every requirement and walking every branch of the decision tree until the project is fully understood. Also when the user says grill me, اسألني, or wants their idea stress-tested."
+---
+
+# harness-grill
+
+Read `docs/harness/POLICY.md`, `docs/harness/PROJECT-MAP.md` (if present) and the project's own instructions first.
+
+Run this skill in the main session only. Subagents cannot talk to the user, so they never grill. They list their open questions in their HARNESS-RESULT block instead, and the main session asks them here.
+
+## Goal
+Reach a shared, complete understanding before anything is planned. That means every decision is known: what is being built, why, for whom, within which limits, and how anyone will know it worked. Nothing is left to be guessed later by a planner or an implementer.
+
+## How to ask
+1. **One question at a time.** Wait for the answer before asking the next. Never send a questionnaire.
+2. **Recommend.** Every question carries your recommended answer, the reason for it, and what changes in the plan depending on the answer. The user can reply "ok" to accept it.
+3. **Ask the why behind everything.** For each requirement, feature or constraint the user states, ask why until you reach a business outcome or a hard constraint (law, contract, platform, deadline). A requirement with no reason behind it is a candidate for cutting; say so.
+4. **Make vague words measurable.** Words like "fast", "simple", "secure", "all users", "real-time" and "scalable" always get a follow-up that turns them into a number, a list or a rule.
+5. **Walk the tree in order.** Settle parent decisions before their children; for example, who the users are comes before what each role may do. When an answer opens new branches, add them. When it makes others irrelevant, close them and say why.
+6. **Look before you ask.** If the code, the project map or existing documents can answer a question, look there first. Report what you found with its path. Ask only to confirm a decision, never to have the user recite facts you could read.
+7. **Challenge politely.** Point out contradictions with earlier answers, with the code, or with project rules as soon as you see them, and ask which one wins.
+8. **Respect the user's limits.** "You decide" or "كمّل انت" records your recommendation as an assumption, marked so the SWOT critic can challenge it later. "Enough" or "كفاية" stops the interview: list the branches still open and record them as assumptions or as deferred, each with an owner.
+
+Ask in the user's language. Keep code, paths and technical terms in English.
+
+## Branches to cover
+Skip a branch only when it truly does not apply, and record why.
+
+- **Purpose:** the problem, who has it today, the business outcome, and the success metric with its number.
+- **Users and roles:** who uses it, what each role may see and do, and who must not.
+- **Scope:** what is in, what is explicitly out, and what is for later.
+- **Current state:** existing behaviour and code that this touches (from the project map), and what must keep working.
+- **Data:** entities, sources, volumes, validation rules, migration of existing data, retention and deletion, and personal or sensitive data.
+- **Flows:** the main path step by step, then edge cases, failure cases, concurrency, and what the user sees when things go wrong.
+- **Integrations:** external systems, APIs, auth, notifications, and their failure behaviour.
+- **Non-functional:** performance targets, security, privacy, availability, accessibility, languages and RTL, devices.
+- **Constraints:** deadline, budget, mandated technologies, compliance, team skills.
+- **Compatibility:** does anything existing users, callers, data or configs rely on change or disappear? The answer confirms the change class (`major` if yes).
+- **Delivery:** rollout (flag, phased, big bang), rollback, monitoring, documentation and training.
+- **Acceptance:** how each requirement will be demonstrated, and who accepts it.
+- **Ownership:** who decides when there is a conflict, and who owns follow-ups.
+
+## Depth by request
+- **New project or major feature:** all branches.
+- **Small change or bug fix:** purpose, current state, the affected flow, acceptance, plus any branch the change actually touches. Say that the other branches were skipped and why.
+- **Critique follow-up (from harness-refine):** only the SWOT issues that need a user decision, one at a time.
+
+## Finish
+1. Summarize the shared understanding in short sections: outcome, users, scope in/out, key decisions, assumptions, deferred items. Ask the user to confirm it or correct it.
+2. Write `docs/harness/runs/<RUN-ID>/grill.md` (or `grill-<round>.md` for critique follow-ups) from `docs/harness/templates/grill.md`. Use one row per question, with IDs `Q-<nn>`. Each answer records its source: the user, a code path, or an assumption.
+3. Register it as `kind: document` linked to the feature. The planner reads it, and requirements cite the `Q-` IDs they come from.
+
+Planning starts only after the user confirms the summary, or explicitly accepts the open items as assumptions.
+
+Preserve unrelated content. No automatic deletion, installation, commits, publishing or wholesale replacement.

@@ -1,7 +1,9 @@
 # Claude Code Project Harness Starter
-Version 1.4.0 • 2026-12-09 • Python 3.10+ • No third-party Python packages.
+Version 1.6.0 • 2026-12-09 • Python 3.10+ • No third-party Python packages.
 
 Reusable project/document governance, not an application framework. Original starter inspired by Spec Kit and Superpowers; neither is bundled or required. Existing project skills were not supplied and have NOT been audited. No claim of live Claude Code execution is made.
+
+**User guide / دليل الاستخدام:** [English](payload/docs/harness/GUIDE.en.md) • [العربية](payload/docs/harness/GUIDE.ar.md). Both are installed into every project as `docs/harness/GUIDE.en.md` and `docs/harness/GUIDE.ar.md`.
 
 ## Fast install (git or local folder)
 `install.ps1` (Windows PowerShell) and `install.sh` (POSIX sh) wrap the installer. A git source is shallow-cloned into a temporary staging folder that is removed afterwards; a local folder is used as is. Without `-Apply`/`--apply` they only preview. After applying they run the validator.
@@ -13,10 +15,10 @@ Reusable project/document governance, not an application framework. Original sta
 .\install.ps1 -Target D:\work\my-app -Apply
 ```
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/<owner>/<repo>.git -Ref v1.3.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.6.0 -Apply
 ```
 ```sh
-./install.sh --target ~/work/my-app --source https://github.com/<owner>/<repo>.git --ref v1.3.0 --apply
+./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v1.6.0 --apply
 ```
 
 `-Source` defaults to the folder holding the script. Git sources need `git`; `-Ref` pins a branch or tag. Package files are LF-only (`.gitattributes`), so git and local installs produce identical bytes. The same no-overwrite rule applies: an already-installed older version conflicts and aborts; merge updates manually.
@@ -38,12 +40,14 @@ New project: copy the relevant content of `docs/harness/CLAUDE.fragment.md` into
 Open Claude Code at the project root. Use `/harness-workflow` for the standalone feature/bug lifecycle (see `docs/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md`, restart the session and inspect any skill-name collisions in other scopes.
 
 ## Package map
-- `payload/.claude/skills/`: fifteen project-scoped skills.
+- `payload/.claude/skills/`: seventeen project-scoped skills.
 - `payload/.claude/agents/`: five stage subagents (explorer, planner, critic, implementer, reviewer) with a fixed `HARNESS-RESULT` return block.
 - `install.ps1`, `install.sh`: fast install from git or a local folder.
 - `payload/docs/harness/`: policy, templates, registry, integration guide and examples.
 - `payload/tools/harness/validate.py`: read-only structural and closure checks.
 - `payload/tools/harness/scan.py`: read-only drift report (missing, unregistered, changed, stale).
+- `payload/tools/harness/version.py`: read-only version finder and next-version calculator.
+- `VERSION`, `CHANGELOG.md`: this package's own version and history.
 - `tools/install.py`: dry-run-first additive installer.
 - `tests/test_harness.py`: isolated regression checks; run `python -m unittest discover -s tests -v`.
 - `SOURCES.md`: reference URLs and adaptation boundaries.
@@ -54,6 +58,33 @@ Open Claude Code at the project root. Use `/harness-workflow` for the standalone
 
 ## Updates and removal
 Preview a newer package in staging. Resolve conflicts by reviewing diffs and manually merging selected changes; there is no force mode. Back up or commit your own work according to project policy before manual changes. Keep customized files. Removal is manual and limited to files you have inspected; never delete governed project records merely to uninstall skills. No automatic cleanup or archive moves.
+
+## Version 1.6: change size drives process and version
+Every request is classified at start:
+
+| Class | Meaning | Bump |
+|---|---|---|
+| `major` | breaking change | MAJOR |
+| `feature` | new capability | MINOR |
+| `small` | fix or small function | PATCH |
+| `chore` | nothing shipped changes | none |
+
+The class sets grill depth, SWOT rounds, review depth and the version. `/harness-release` collects the closed work and takes the largest class. It updates every version file and `CHANGELOG.md`, runs the full tests, and asks before commit, tag, push or deploy. Full rules: `payload/docs/harness/WORKFLOW.md` → Change class.
+
+النسخة 1.6: كل تعديل بيتصنّف: كبير بيكسر التوافق، أو feature جديدة، أو تعديل صغير، أو شغل داخلي. التصنيف بيحدد عمق الأسئلة وعدد لفات SWOT ورقم الإصدار، و `/harness-release` بيطلّع الإصدار ويكتب الـ CHANGELOG.
+
+## Releasing this package
+The harness versions itself with its own rules (`VERSION`, `CHANGELOG.md`, this README header):
+1. Classify the change set and compute the version: `python payload/tools/harness/version.py --root . --class <major|feature|small>`.
+2. Update `VERSION`, the README header, the guide headers and a new `CHANGELOG.md` section.
+3. Run `python -m unittest discover -s tests -v`. A test checks that VERSION, README and CHANGELOG agree.
+4. Commit, then tag with `git tag vX.Y.Z`. Users install that tag with `-Ref vX.Y.Z`.
+
+## Version 1.5: grill before planning
+- `/harness-grill` interviews the user before any plan. It asks one question at a time with a recommended answer, asks the why behind every requirement, turns vague words into measurable rules, checks the code before asking, and walks every branch of the decision tree (purpose, users, scope, data, flows, integrations, non-functional, constraints, delivery, acceptance, ownership). The confirmed result is saved as `grill.md`.
+- harness-plan, harness-refine and harness-workflow run it first. Subagents never question the user: the planner lists open decisions under `questions` in its HARNESS-RESULT, and the main session asks them. The critic challenges grill assumptions and flags issues that need a user decision.
+
+النسخة 1.5: قبل أي خطة، Claude بيسألك سؤال سؤال ومعاه اقتراحه، وبيسأل "ليه" ورا كل متطلب لحد ما يوصل للسبب الحقيقي، وبيغطي كل فروع المشروع. التخطيط مش بيبدأ غير بعد ما تأكد الملخص.
 
 ## Version 1.4: understand and sync
 - `/harness-understand` builds or refreshes `docs/harness/PROJECT-MAP.md` from the actual code (stack, folders, entry points, commands, conventions, integrations, unknowns), delegating large areas to the read-only `harness-explorer` subagent.

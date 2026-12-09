@@ -13,7 +13,7 @@ import sys
 
 SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.venv', 'venv', 'bin', 'obj', 'dist', 'build', '.idea', '.vs'}
 HARNESS_OWNED = {'docs/harness/' + n for n in (
-    'POLICY.md', 'WORKFLOW.md', 'WORKFLOW-EVALS.md', 'INTEGRATION.md', 'EXAMPLE.md', 'CLAUDE.fragment.md', 'STATUS.md')}
+    'POLICY.md', 'WORKFLOW.md', 'WORKFLOW-EVALS.md', 'INTEGRATION.md', 'EXAMPLE.md', 'CLAUDE.fragment.md', 'STATUS.md', 'GUIDE.en.md', 'GUIDE.ar.md')}
 
 
 def git(root, *args):

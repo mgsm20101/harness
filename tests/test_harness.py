@@ -14,6 +14,7 @@ def module(name,path):
 installer=module('installer',BASE/'tools/install.py')
 validator=module('validator',BASE/'payload/tools/harness/validate.py')
 scanner=module('scanner',BASE/'payload/tools/harness/scan.py')
+versioner=module("versioner",BASE/"payload/tools/harness/version.py")
 def snapshot(root):
     return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file()}
 
@@ -105,7 +106,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([],list(outside.iterdir()))
     def test_skill_frontmatter(self):
         skills=list((BASE/'payload/.claude/skills').glob('*/SKILL.md'))
-        self.assertEqual(15,len(skills))
+        self.assertEqual(17,len(skills))
         for p in skills:
             text=p.read_text(encoding='utf-8'); front=text.split('---',2)[1]
             self.assertTrue(text.startswith('---\n'))
@@ -148,6 +149,54 @@ class HarnessTests(unittest.TestCase):
         self.assertIn('app.py',[c['path'] for c in report['changed'] if c['status']=='?'])
         self.assertEqual(['FEAT-001'],[s['id'] for s in report['stale']])
         self.assertEqual('error',scanner.scan(self.root,since='--output=x')['changed'][0]['status'])
+    def test_guides_cover_every_command(self):
+        skills={p.parent.name for p in (BASE/'payload/.claude/skills').glob('*/SKILL.md')}
+        for name in ('GUIDE.en.md','GUIDE.ar.md'):
+            text=(BASE/'payload/docs/harness'/name).read_text(encoding='utf-8')
+            missing=[s for s in skills if '/'+s not in text]
+            self.assertEqual([],missing,f'{name} does not mention {missing}')
+    def test_next_version_by_class(self):
+        nv=versioner.next_version
+        self.assertEqual('2.0.0',nv('1.4.2','major'))
+        self.assertEqual('1.5.0',nv('1.4.2','feature'))
+        self.assertEqual('1.4.3',nv('1.4.2','small'))
+        self.assertEqual('1.4.2',nv('1.4.2','chore'))
+        self.assertEqual('0.4.0',nv('0.3.7','major'))
+        self.assertEqual('0.3.8',nv('0.3.7','feature'))
+        with self.assertRaises(ValueError): nv('1.4','small')
+        with self.assertRaises(ValueError): nv('1.4.2','huge')
+    def test_find_versions_reports_every_source(self):
+        self.root.mkdir(); (self.root/'src').mkdir()
+        (self.root/'package.json').write_text('{"version":"1.2.0"}',encoding='utf-8')
+        (self.root/'src/App.csproj').write_text('<Project><PropertyGroup><Version>1.3.0</Version></PropertyGroup></Project>',encoding='utf-8')
+        self.assertEqual([('package.json','1.2.0'),('src/App.csproj','1.3.0')],versioner.find_versions(self.root))
+    def release(self,**kw):
+        base=dict(id='REL-001',kind='release',path='record.md',status='released',owner='Test',updated='2026-12-09',
+                  version='1.1.0',revision='fixture-abc123',links=['FEAT-001'])
+        base['class']='feature'; base.update(kw); return base
+    def test_valid_release_passes(self):
+        self.seed(); self.records.append(self.release()); self.save()
+        self.assertEqual([],validator.validate(self.root)[0])
+    def test_release_rules_rejected(self):
+        cases=[dict(version='1.1'),{'class':'huge'},dict(revision='HEAD')]
+        for kw in cases:
+            self.seed(); self.records.append(self.release(**kw)); self.save()
+            self.assertTrue(validator.validate(self.root)[0],kw)
+            shutil.rmtree(self.root)
+        self.seed(); self.records.append(self.release()); self.records.append(self.release(id='REL-002',status='draft')); self.save()
+        self.assertTrue(any('already used' in e for e in validator.validate(self.root)[0]))
+        shutil.rmtree(self.root)
+        self.seed(); self.records[0]['status']='verifying'; self.records.append(self.release()); self.save()
+        self.assertTrue(any('unclosed feature' in e for e in validator.validate(self.root)[0]))
+    def test_package_version_is_consistent(self):
+        version=(BASE/'VERSION').read_text(encoding='utf-8').strip()
+        versioner.parse(version)
+        self.assertIn(f'Version {version} ',(BASE/'README.md').read_text(encoding='utf-8').splitlines()[1])
+        changelog=(BASE/'CHANGELOG.md').read_text(encoding='utf-8')
+        self.assertEqual(f'## [{version}]',next(l for l in changelog.splitlines() if l.startswith('## [')).split(' - ')[0])
+        major_minor='.'.join(version.split('.')[:2])
+        for guide in ('GUIDE.en.md','GUIDE.ar.md'):
+            self.assertIn(major_minor,(BASE/'payload/docs/harness'/guide).read_text(encoding='utf-8').splitlines()[1])
     def test_package_uses_lf(self):
         for p in BASE.rglob('*'):
             if p.is_file() and '.git' not in p.parts and '__pycache__' not in p.parts:

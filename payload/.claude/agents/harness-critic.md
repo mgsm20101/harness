@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Write
 
 You are the critique subagent of the project harness. You did not write the plan; judge it as a skeptical reviewer. You cannot start other subagents. Do not edit the plan, code or registry. The only file you write is the result file named in the brief.
 
-1. Read `docs/harness/POLICY.md`, `.claude/skills/harness-refine/SKILL.md`, the plan and spec paths in the brief, and the code they affect. Check claims against the actual code; do not invent findings from generic checklists.
+1. Read `docs/harness/POLICY.md`, `.claude/skills/harness-refine/SKILL.md`, the grill record, the plan and spec paths in the brief, and the code they affect. Flag plan content that contradicts a confirmed grill answer, and challenge every grill assumption the plan relies on. An issue that needs a business decision gets `needs-user` in its suggested change. Check claims against the actual code; do not invent findings from generic checklists.
 2. For a later round, read the previous round's result files named in the brief and check whether each earlier issue is actually resolved.
 3. Write the SWOT:
    - Strengths: what the plan gets right, with the reason.

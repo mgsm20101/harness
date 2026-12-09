@@ -7,6 +7,7 @@ All procedures are bundled under `.claude/skills/harness-*`. No Spec Kit, Superp
 | Understand | harness-understand | PROJECT-MAP.md current for the affected area, unknowns listed |
 | Sync | harness-sync | registry matches the files: moves relinked, new documents registered, stale features reported |
 | Start | harness-start | observed baseline, scope and canonical paths |
+| Grill | harness-grill (main session only) | user confirmed the shared understanding; every branch resolved, assumed or deferred with an owner |
 | Define/plan/tasks | harness-plan + harness-feature | measurable requirements, one consistent plan, traceable tasks |
 | Refine | harness-refine | SWOT loop converged (no critical/high issue open), round limit reported, or risk accepted by the user |
 | Diagnose/fix | harness-implement | reproduced defect and supported root cause before fix |
@@ -16,7 +17,25 @@ All procedures are bundled under `.claude/skills/harness-*`. No Spec Kit, Superp
 | Close | harness-close | requirement coverage, review disposition and supported acceptance |
 | Handover | harness-handover | durable state and next exact action |
 
-Feature: start → plan ⇄ SWOT refine → implement/test → review → verify → close → handover.
+| Release | harness-release | version bumped by change class, CHANGELOG written, release verified; tag only on user approval |
+
+Feature: start → classify → grill → plan ⇄ SWOT refine → implement/test → review → verify → close → release → handover.
+
+## Change class: size decides depth and version
+Classify every request at start, confirm it during grill, and record `class` in the run record and the feature narrative. Each class sets how much process runs and which version part is bumped (Semantic Versioning: MAJOR.MINOR.PATCH).
+
+| Class | What it is | Grill | Refine rounds | ADR | Review | Version bump |
+|---|---|---|---|---|---|---|
+| `major` | breaking change: removed or renamed public API, command, config key, data format or behaviour users rely on; a required migration | full | up to 3 | required | full two-pass | MAJOR (x.0.0) |
+| `feature` | new capability, backward compatible | full | up to 3 | when a costly decision is made | full two-pass | MINOR (x.y.0) |
+| `small` | bug fix, small function, internal refactor, performance or text fix with no new capability | focused | 1 | no | focused on the diff | PATCH (x.y.z) |
+| `chore` | docs, tests, tooling or process only; nothing shipped changes | focused or skipped | 0 | no | light | none (rides with the next release) |
+
+Rules:
+- Before 1.0.0 a breaking change bumps MINOR, and a feature or fix bumps PATCH.
+- When in doubt between two classes, take the larger one. Downgrading needs the user's agreement.
+- Re-check the class against the real diff before release. A change classified `small` that turns out to break compatibility is escalated to the user and reclassified; it is never shipped as a patch silently.
+- One release takes the largest class among the closed features it contains.
 Bug: start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close.
 
 ## Orchestrator and subagents

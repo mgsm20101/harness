@@ -10,7 +10,7 @@
 .EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Apply              # install from this folder
 .EXAMPLE
-  .\install.ps1 -Target D:\work\my-app -Source https://github.com/<owner>/<repo>.git -Ref v1.3.0 -Apply
+  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.6.0 -Apply
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Target,

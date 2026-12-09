@@ -1,0 +1,174 @@
+# Harness user guide (English)
+Version 1.6 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+
+## 1. What it is
+The harness adds a disciplined way of working to any project you open in Claude Code. It gives Claude a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
+
+It is not an application framework. It does not build, test or deploy your app: it makes Claude use your project's own tools, and record what actually happened.
+
+## 2. Requirements
+- Claude Code, opened at the project root.
+- Python 3.10 or newer (`py -3` on Windows) for the installer, `validate.py` and `scan.py`.
+- Git, optional but recommended: it is needed to install from a repository and to detect changed, renamed or stale files.
+
+## 3. Install
+**Fast (recommended).** From the harness package folder:
+
+```powershell
+.\install.ps1 -Target D:\work\my-app
+```
+```powershell
+.\install.ps1 -Target D:\work\my-app -Apply
+```
+
+The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
+
+```powershell
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.6.0 -Apply
+```
+
+On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
+
+**Manual.** `python tools/install.py --target <project>` to preview, then add `--apply`.
+
+The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
+
+**After installing:**
+1. Merge `docs/harness/CLAUDE.fragment.md` into your project's `CLAUDE.md` (create it if missing). Never replace existing instructions.
+2. Restart Claude Code in the project so it discovers the skills and agents.
+3. Type `/harness` and check that the `harness-*` commands appear.
+
+## 4. Your first session
+1. `/harness-understand`: Claude reads the code and writes `docs/harness/PROJECT-MAP.md` (stack, folders, entry points, commands, conventions, unknowns). Review the Unknowns section and answer what you can.
+2. `/harness-start`: Claude records the governance baseline: existing specs, plans and ADRs are registered where they already are, not copied.
+3. Start real work with `/harness-workflow <your request>`.
+
+## 5. Everyday flows
+**New feature.**
+`/harness-workflow Add CSV export to the orders page`
+Claude first interviews you (see "Grill me" below), then plans, runs the SWOT refinement loop, and shows you the final plan. After you approve, it implements with tests, gets a review, records evidence and asks you to accept closure.
+
+**Grill me: full understanding before any plan.**
+`/harness-grill I want to add a loyalty points system`
+Claude asks one question at a time, each with its recommended answer, so you can reply "ok". It asks the why behind every requirement until it reaches the real business reason. It turns vague words like "fast" or "all users" into numbers and rules, and checks the code before asking anything the code can answer. It covers purpose, users, scope, data, flows, edge cases, integrations, security, rollout and acceptance. Say "you decide" to accept its recommendation as an assumption, or "enough" to stop. It ends with a summary for you to confirm, saved in `grill.md`. Planning starts after that. `/harness-workflow`, `/harness-plan` and `/harness-refine` run this step automatically.
+
+**Plan only, refined until final.**
+`/harness-refine Plan moving authentication to OAuth`
+The loop is: plan → SWOT critique → fix the issues → critique again. It stops when no critical or high issue is left, after 3 rounds (you can say "up to 5 rounds"), or when you accept the remaining risk. No code is written.
+
+**Bug.**
+`/harness-workflow Orders total is wrong when a coupon is applied`
+Claude reproduces the bug, finds the root cause, writes a failing test, then the smallest fix, then review and verification.
+
+**Files changed outside the harness.**
+`/harness-sync`
+After pulls, manual edits or reorganizing. Claude fixes records for moved files, registers new documents, and lists features whose code changed after they were verified.
+
+**Move or remove a file.**
+`/harness-sync Move the old API notes to docs/api and remove the duplicate`
+Claude shows a move plan and waits for your yes. Then it moves the file with `git mv`, fixes every link, checks everything, and only then removes. Removal means moving to `docs/harness/archive/<date>/`; permanent deletion needs a second, explicit request from you.
+
+**How big is the change? (change class)**
+At the start Claude classifies every request and tells you why. The class decides how much process runs and which part of the version changes:
+
+| Class | Example | Questions | SWOT rounds | Version |
+|---|---|---|---|---|
+| `major` | renaming an API, removing a setting, changing a data format | full | up to 3 + ADR | 1.4.2 → 2.0.0 |
+| `feature` | new export page, new report | full | up to 3 | 1.4.2 → 1.5.0 |
+| `small` | bug fix, small function, refactor | focused | 1 | 1.4.2 → 1.4.3 |
+| `chore` | docs, tests, tooling only | minimal | 0 | no change |
+
+You can disagree ("this is small"). Claude takes the larger class when unsure, and re-checks the class against the real diff before release.
+
+**Release a version.**
+`/harness-release`
+Claude collects the closed work since the last release and takes the largest class. It shows you old → new version with reasons, updates every version file (`package.json`, `*.csproj`, `pyproject.toml`, `VERSION`…) and `CHANGELOG.md`, and runs the full tests. It then asks you separately before commit, tag, push and deploy. A release never includes unverified work. A bad release is withdrawn and fixed by a new version, never rewritten. Check the numbers yourself with `python tools/harness/version.py --root . --class feature`.
+
+**Status.**
+`/harness-status`: what is verified, what is only reported, blockers and next actions.
+
+**End of day / switching sessions.**
+`/harness-handover`: writes a session record so the next session, or a colleague, can resume from files alone. Next time, `/harness-workflow resume` continues from the first unfinished stage.
+
+## 6. All commands
+| Command | Use it when |
+|---|---|
+| `/harness-understand` | first contact with a codebase, or the project map is old |
+| `/harness-start` | adopting the harness or starting a session |
+| `/harness-sync` | files changed, were added, moved, or need relocation/removal |
+| `/harness-workflow` | running a whole feature or bug from request to closure |
+| `/harness-grill` | being questioned until every decision and its reason is clear, before planning |
+| `/harness-plan` | writing a spec, plan and tasks (starts with grill) |
+| `/harness-refine` | iterating a plan with SWOT until it is final |
+| `/harness-feature` | registering a feature with its requirements and tasks |
+| `/harness-implement` | building an approved task, or diagnosing and fixing a bug |
+| `/harness-review` | reviewing changes against requirements and code quality |
+| `/harness-evidence` | recording a real test or check result |
+| `/harness-close` | deciding whether a feature can be closed, or reopening it |
+| `/harness-adr` | recording an architecture or process decision |
+| `/harness-status` | a progress and blockers report |
+| `/harness-lifecycle` | archiving or superseding old records |
+| `/harness-release` | shipping closed work as a new version (MAJOR/MINOR/PATCH by change class) |
+| `/harness-handover` | ending a session or handing work over |
+
+## 7. How Claude delegates (agents)
+The main Claude session is always the coordinator. It hands single stages to helper agents in `.claude/agents/`: explorer, planner, critic, implementer, reviewer. Helpers cannot start other helpers.
+
+Every helper must save its result to `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and end its reply with a `HARNESS-RESULT` block (status, outputs, issues, next action). If the block is missing, the coordinator reads the file. If both are missing, the stage is marked blocked and rerun or done directly. A stage is never assumed to have succeeded.
+
+If your Claude Code setup has no agent support, the same steps run in the main session and are labelled `mode: inline`.
+
+## 8. Where things live
+| Path | Contents |
+|---|---|
+| `docs/harness/PROJECT-MAP.md` | project map from `/harness-understand` |
+| `docs/harness/registry.json` | the index: every record's ID, kind, status, path, links |
+| `docs/harness/STATUS.md` | dated human summary |
+| `docs/harness/runs/<RUN-ID>/` | workflow run, plan/critique rounds, agent results, sync records |
+| `docs/harness/archive/<date>/` | files removed through `/harness-sync` |
+| `docs/harness/templates/` | blank templates Claude copies from |
+| `docs/harness/POLICY.md`, `WORKFLOW.md` | the rules Claude follows |
+| `.claude/skills/harness-*/`, `.claude/agents/harness-*.md` | the commands and helper agents |
+| `tools/harness/validate.py`, `scan.py` | checking tools |
+
+IDs look like `FEAT-001`, `REQ-001`, `TASK-001`, `ADR-001`, `EVD-001`, `CLOSE-001`, `SES-001`, `DOC-001`. They are never reused.
+
+## 9. Checking tools
+```powershell
+python tools/harness/validate.py --root .
+```
+Checks the registry: IDs, states, safe paths, links, unfilled template text, and that closed features have passing evidence at the same revision. Exit code 1 on errors. It reads only; it never runs your tests.
+
+```powershell
+python tools/harness/scan.py --root . --since <last-sync-commit>
+```
+Read-only drift report: MISSING (registered file not found, with likely new location), UNREGISTERED (documents with no record), CHANGED (git changes since the commit), STALE (closed/verifying features whose code changed). Add `--json` for machine output.
+
+Both can be added to CI next to your real tests; they never replace them.
+
+## 10. Rules worth knowing
+- **Closed is earned.** A feature is closed only with passing evidence at the exact revision tested and an accepted closure. Closed does not mean deployed.
+- **No invented results.** Failed or not-run checks stay visible in status and handover.
+- **History stays.** Evidence and accepted decisions are never edited; corrections are new records.
+- **Move before remove.** Plan, approval, move, relink, verify, then archive. Permanent deletion only on a separate explicit request.
+- **No overwrite on install.** Updates are merged by hand.
+- **Your project rules win.** The harness adds to `CLAUDE.md`; it does not replace it.
+
+## 11. Updating and removing the harness
+- **Update.** Preview the new version against your project. Conflicting files are listed, and nothing is written. Compare each one and merge by hand; keep your customizations.
+- **Remove.** Delete only the harness files you have checked (`.claude/skills/harness-*`, `.claude/agents/harness-*`, `tools/harness/`). Keep `docs/harness/` records if you want the history.
+
+## 12. Troubleshooting
+| Problem | Fix |
+|---|---|
+| Commands don't appear | Restart Claude Code at the project root; check `.claude/skills/harness-*/SKILL.md` exists; look for a skill with the same name in another scope. |
+| Install says "Conflict; no files installed" | A file already exists with different content (often an older version). Compare and merge by hand. |
+| `Python 3.10+ not found` | Install Python, or make sure `py -3` or `python` works in the terminal. |
+| A helper returned nothing | Look for its result file under `docs/harness/runs/`. If it is missing, the stage is blocked: ask Claude to rerun that stage. |
+| Validator: "exact revision required" | Put the real commit hash (`git rev-parse HEAD`) in the record, not HEAD or latest. |
+| Validator: "unfilled template placeholder" | A registered file still has `[Fill from actual project evidence.]`; fill it in or unregister it. |
+| `scan.py` shows many UNREGISTERED files | Run `/harness-sync`; Claude registers the governed ones and lists the rest as not governed. |
+| Too many grill questions for a small task | Say "small change" in the request for a focused interview, or "enough" at any point; open items are recorded as assumptions. |
+| `version.py`: "inconsistent versions" | Two version files disagree (for example package.json and a .csproj). Decide the right one and align them before releasing. |
+| Validator: "version already used" | Every release needs a new version; a withdrawn release keeps its number. |
+| Refinement loop keeps going | It stops at the round limit and asks you. You can accept the remaining risk, change the scope, or raise the limit. |

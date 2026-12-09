@@ -14,8 +14,11 @@ STATES = {
     'task': {'todo','active','done','blocked','cancelled'},
     'adr': {'proposed','accepted','rejected','superseded'},
     'evidence': {'recorded'}, 'closure': {'draft','accepted','rejected'},
-    'session': {'recorded'}, 'document': {'draft','active','superseded','archived'}
+    'session': {'recorded'}, 'document': {'draft','active','superseded','archived'},
+    'release': {'draft','released','withdrawn'}
 }
+CLASSES = {'major','feature','small','chore'}
+SEMVER = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?')
 
 def validate(root):
     root = Path(root).resolve()
@@ -65,7 +68,14 @@ def validate(root):
         links = a.get('links')
         if not isinstance(links,list) or not all(isinstance(x,str) for x in links):
             fail(f'{ident}: links must be string array')
-        if kind in ('feature','evidence','closure'):
+        if 'class' in a and a['class'] not in CLASSES:
+            fail(f'{ident}: invalid change class (use major, feature, small or chore)')
+        if kind == 'release':
+            if not isinstance(a.get('version'),str) or not SEMVER.fullmatch(a['version']):
+                fail(f'{ident}: release needs a semantic version')
+            if a.get('class') not in CLASSES:
+                fail(f'{ident}: release needs a change class')
+        if kind in ('feature','evidence','closure','release'):
             rev = a.get('revision')
             if not isinstance(rev,str) or not rev.strip() or rev.lower() in ('head','latest','unknown'):
                 fail(f'{ident}: exact revision required')
@@ -81,6 +91,15 @@ def validate(root):
             replacement = a.get('superseded_by')
             if not isinstance(replacement,str) or replacement not in index or replacement == ident:
                 fail(f'{ident}: valid replacement required')
+    versions = {}
+    for ident,r in index.items():
+        if r['kind'] != 'release': continue
+        if r['version'] in versions: fail(f'{ident}: version {r["version"]} already used by {versions[r["version"]]}')
+        versions[r['version']] = ident
+        if r['status'] == 'released':
+            for link in r['links']:
+                if index[link]['kind'] == 'feature' and index[link]['status'] != 'closed':
+                    fail(f'{ident}: released with unclosed feature {link}')
     if errors: return errors,warnings
     for ident,f in index.items():
         if f['kind'] != 'feature': continue

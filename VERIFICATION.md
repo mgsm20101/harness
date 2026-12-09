@@ -1,4 +1,14 @@
 # Verification
+1.6.0 (2026-12-09): change classes, harness-release, version.py, and registry kind `release`. 27 unittest checks pass, including:
+- the next version for every class, plus the 0.x rule;
+- version sources found in package.json and .csproj;
+- a valid release passes, while a bad semver, unknown class, HEAD revision, reused version or unclosed feature in a released release each fail;
+- VERSION, README, CHANGELOG and the guide headers agree.
+
+`version.py` on this package reports 1.6.0 → 1.7.0 for a feature. Not tested: a full `/harness-release` run in Claude Code on a real project.
+
+1.5.0 (2026-12-09): added harness-grill and wired it into harness-plan, harness-refine, harness-workflow, the planner (`questions` return field) and the critic. 22 unittest checks pass, including sixteen skill structures and both guides naming every command. Not tested: an actual grill interview in Claude Code.
+
 Version 1.4.0 checked 2026-12-09 on Windows 11 with Python 3.14 and git.
 
 - 1.4 additions: `scan.py` reports a missing registered file with its same-name candidate and an unregistered document without writing anything; in a git fixture it reports a `git mv` rename with the affected IDs, an untracked file, a closed feature as stale after code changed, and refuses a `--since` value that looks like a git option. Fifteen skills and five agents pass the structure checks. 21 unittest checks pass in total.
