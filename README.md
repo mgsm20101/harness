@@ -1,5 +1,5 @@
 # Claude Code Project Harness Starter
-Version 1.3.0 • 2026-12-09 • Python 3.10+ • No third-party Python packages.
+Version 1.4.0 • 2026-12-09 • Python 3.10+ • No third-party Python packages.
 
 Reusable project/document governance, not an application framework. Original starter inspired by Spec Kit and Superpowers; neither is bundled or required. Existing project skills were not supplied and have NOT been audited. No claim of live Claude Code execution is made.
 
@@ -38,11 +38,12 @@ New project: copy the relevant content of `docs/harness/CLAUDE.fragment.md` into
 Open Claude Code at the project root. Use `/harness-workflow` for the standalone feature/bug lifecycle (see `docs/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md`, restart the session and inspect any skill-name collisions in other scopes.
 
 ## Package map
-- `payload/.claude/skills/`: thirteen project-scoped skills.
-- `payload/.claude/agents/`: four stage subagents (planner, critic, implementer, reviewer) with a fixed `HARNESS-RESULT` return block.
+- `payload/.claude/skills/`: fifteen project-scoped skills.
+- `payload/.claude/agents/`: five stage subagents (explorer, planner, critic, implementer, reviewer) with a fixed `HARNESS-RESULT` return block.
 - `install.ps1`, `install.sh`: fast install from git or a local folder.
 - `payload/docs/harness/`: policy, templates, registry, integration guide and examples.
 - `payload/tools/harness/validate.py`: read-only structural and closure checks.
+- `payload/tools/harness/scan.py`: read-only drift report (missing, unregistered, changed, stale).
 - `tools/install.py`: dry-run-first additive installer.
 - `tests/test_harness.py`: isolated regression checks; run `python -m unittest discover -s tests -v`.
 - `SOURCES.md`: reference URLs and adaptation boundaries.
@@ -53,6 +54,13 @@ Open Claude Code at the project root. Use `/harness-workflow` for the standalone
 
 ## Updates and removal
 Preview a newer package in staging. Resolve conflicts by reviewing diffs and manually merging selected changes; there is no force mode. Back up or commit your own work according to project policy before manual changes. Keep customized files. Removal is manual and limited to files you have inspected; never delete governed project records merely to uninstall skills. No automatic cleanup or archive moves.
+
+## Version 1.4: understand and sync
+- `/harness-understand` builds or refreshes `docs/harness/PROJECT-MAP.md` from the actual code (stack, folders, entry points, commands, conventions, integrations, unknowns), delegating large areas to the read-only `harness-explorer` subagent.
+- `/harness-sync` brings the registry up to date after files change, are added, moved or deleted. It runs `python tools/harness/scan.py --root . --since <last-sync>`, relinks moved files, registers new documents and reports stale features.
+- Moving and removing always follow: plan → approve → move (`git mv`, no overwrite) → relink → verify → remove. Removal is first a move to `docs/harness/archive/<date>/`; permanent deletion needs a separate explicit request.
+
+النسخة 1.4: مهارة `harness-understand` بتفهم المشروع وتكتب خريطة له، ومهارة `harness-sync` بتحدّث ملفات الهارنس لما ملفات تتغير أو تتضاف أو تتنقل. أي ملف في مكان غلط بيتنقل للمكان الصح وتتصلّح الروابط اللي بتشاور عليه الأول، وبعدين بس يتشال (والشيل نفسه نقل للأرشيف، والحذف النهائي بطلب صريح).
 
 ## Version 1.3: orchestrator, subagents and SWOT refinement
 - The main Claude Code session running `/harness-workflow` is the orchestrator; subagents cannot start subagents, so coordination never moves into one.

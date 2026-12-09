@@ -4,6 +4,8 @@ All procedures are bundled under `.claude/skills/harness-*`. No Spec Kit, Superp
 
 | Stage | Bundled procedure | Exit condition |
 |---|---|---|
+| Understand | harness-understand | PROJECT-MAP.md current for the affected area, unknowns listed |
+| Sync | harness-sync | registry matches the files: moves relinked, new documents registered, stale features reported |
 | Start | harness-start | observed baseline, scope and canonical paths |
 | Define/plan/tasks | harness-plan + harness-feature | measurable requirements, one consistent plan, traceable tasks |
 | Refine | harness-refine | SWOT loop converged (no critical/high issue open), round limit reported, or risk accepted by the user |
@@ -18,7 +20,7 @@ Feature: start → plan ⇄ SWOT refine → implement/test → review → verify
 Bug: start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close.
 
 ## Orchestrator and subagents
-The main Claude Code session running harness-workflow is the orchestrator. Subagents cannot start subagents, so coordination never moves into one. Stages are delegated to `.claude/agents/harness-planner`, `harness-critic`, `harness-implementer` and `harness-reviewer`. Each writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends its reply with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the result file, and marks the stage blocked if both are missing; it never assumes a silent subagent succeeded. Without subagent support the orchestrator runs the same procedure inline and labels it. Amend existing spec/tasks only as needed; do not force a new feature specification for a small regression.
+The main Claude Code session running harness-workflow is the orchestrator. Subagents cannot start subagents, so coordination never moves into one. Stages are delegated to `.claude/agents/harness-explorer`, `harness-planner`, `harness-critic`, `harness-implementer` and `harness-reviewer`. Each writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends its reply with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the result file, and marks the stage blocked if both are missing; it never assumes a silent subagent succeeded. Without subagent support the orchestrator runs the same procedure inline and labels it. Amend existing spec/tasks only as needed; do not force a new feature specification for a small regression.
 Resume: read the workflow record and working tree, invalidate stale evidence, then continue the first incomplete stage. A changed requirement invalidates dependent planning and coverage; changed code requires fresh verification. Governance-only requests do not authorize code implementation.
 
 ## Testing and completion

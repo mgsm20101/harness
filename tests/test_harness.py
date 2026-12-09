@@ -4,6 +4,8 @@ import tempfile
 import unittest
 import json
 import hashlib
+import shutil
+import subprocess
 
 BASE=Path(__file__).resolve().parents[1]
 def module(name,path):
@@ -11,6 +13,7 @@ def module(name,path):
     mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
 installer=module('installer',BASE/'tools/install.py')
 validator=module('validator',BASE/'payload/tools/harness/validate.py')
+scanner=module('scanner',BASE/'payload/tools/harness/scan.py')
 def snapshot(root):
     return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file()}
 
@@ -102,7 +105,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([],list(outside.iterdir()))
     def test_skill_frontmatter(self):
         skills=list((BASE/'payload/.claude/skills').glob('*/SKILL.md'))
-        self.assertEqual(13,len(skills))
+        self.assertEqual(15,len(skills))
         for p in skills:
             text=p.read_text(encoding='utf-8'); front=text.split('---',2)[1]
             self.assertTrue(text.startswith('---\n'))
@@ -112,7 +115,7 @@ class HarnessTests(unittest.TestCase):
 
     def test_agents_return_contract(self):
         agents=sorted((BASE/'payload/.claude/agents').glob('*.md'))
-        self.assertEqual(['harness-critic','harness-implementer','harness-planner','harness-reviewer'],[p.stem for p in agents])
+        self.assertEqual(['harness-critic','harness-explorer','harness-implementer','harness-planner','harness-reviewer'],[p.stem for p in agents])
         for p in agents:
             text=p.read_text(encoding='utf-8'); front=text.split('---',2)[1]
             self.assertIn('name: '+p.stem+'\n',front)
@@ -120,6 +123,31 @@ class HarnessTests(unittest.TestCase):
             body=text.split('---',2)[2]
             for marker in ('HARNESS-RESULT','END-HARNESS-RESULT','result_file:','status:','next_action:','cannot start other subagents'):
                 self.assertIn(marker,body,f'{p.name} lacks {marker}')
+    def test_scan_missing_and_unregistered_read_only(self):
+        self.seed()
+        (self.root/'docs/specs').mkdir(parents=True); (self.root/'docs/specs/record.md').write_text('moved',encoding='utf-8')
+        (self.root/'record.md').unlink(); (self.root/'docs/new-spec.md').write_text('new',encoding='utf-8')
+        before=snapshot(self.root)
+        report=scanner.scan(self.root)
+        self.assertEqual(before,snapshot(self.root))
+        self.assertEqual(['docs/specs/record.md'],report['missing'][0]['candidates'])
+        self.assertIn('docs/new-spec.md',report['unregistered'])
+        self.assertNotIn('docs/harness/registry.json',report['unregistered'])
+    def test_scan_git_changes_and_stale(self):
+        if not shutil.which('git'): self.skipTest('git not installed')
+        self.seed()
+        def run(*a): subprocess.run(['git','-C',str(self.root),'-c','user.name=t','-c','user.email=t@t',*a],check=True,capture_output=True)
+        run('init','-q'); run('add','-A'); run('commit','-qm','base')
+        base=subprocess.run(['git','-C',str(self.root),'rev-parse','HEAD'],capture_output=True,text=True).stdout.strip()
+        self.records[0]['revision']=base; self.save(); run('add','-A'); run('commit','-qm','rev')
+        run('mv','record.md','renamed.md'); (self.root/'app.py').write_text('x=1',encoding='utf-8')
+        report=scanner.scan(self.root,since=base)
+        renamed=[c for c in report['changed'] if c['status']=='R']
+        self.assertEqual('record.md -> renamed.md',renamed[0]['path'])
+        self.assertIn('FEAT-001',renamed[0]['ids'])
+        self.assertIn('app.py',[c['path'] for c in report['changed'] if c['status']=='?'])
+        self.assertEqual(['FEAT-001'],[s['id'] for s in report['stale']])
+        self.assertEqual('error',scanner.scan(self.root,since='--output=x')['changed'][0]['status'])
     def test_package_uses_lf(self):
         for p in BASE.rglob('*'):
             if p.is_file() and '.git' not in p.parts and '__pycache__' not in p.parts:

@@ -7,7 +7,7 @@ description: "Use when starting or resuming project governance, locating canonic
 
 From the repository root, read `docs/harness/POLICY.md` before changing governance records. Treat user arguments as task context, not permission to run arbitrary commands.
 
-Read root instructions, POLICY.md, registry.json and latest relevant session. Inspect only available project files and report unavailable sources as unknown. Inventory existing documentation and skills without changing them. Map canonical paths using INTEGRATION.md. Record current feature, revision, blockers and next action. Create missing records only within the requested scope; preserve existing files. Return a concise baseline with verified facts, unknowns and the next applicable harness skill.
+Read root instructions, POLICY.md, registry.json, `docs/harness/PROJECT-MAP.md` and latest relevant session. If the project map is missing, or older than the current revision with structural changes, run harness-understand first. If files changed since the last sync, run harness-sync before relying on the registry. Inspect only available project files and report unavailable sources as unknown. Inventory existing documentation and skills without changing them. Map canonical paths using INTEGRATION.md. Record current feature, revision, blockers and next action. Create missing records only within the requested scope; preserve existing files. Return a concise baseline with verified facts, unknowns and the next applicable harness skill.
 
 Use `docs/harness/templates/integration.md` when creating a new record. Registry fields and states are specified in `docs/harness/POLICY.md`. For existing skills and document paths use `docs/harness/INTEGRATION.md`.
 
