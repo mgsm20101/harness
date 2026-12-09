@@ -1,6 +1,16 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.7.0] - 2026-12-09
+Class: feature.
+### Added
+- Installer `--tool claude|codex` (`-Tool`): Codex gets its skills in `.agents/skills/`, without the Claude-only subagents.
+- Installer `--scope project|user` (`-Scope`): user scope installs the portable skills (`harness-grill`) into `~/.claude/skills` or `~/.agents/skills`.
+- `harness-grill` works in projects without the harness.
+- `npx github:mgsm20101/harness`: interactive installer that asks for the tool (Claude Code or Codex) and the place (this project, or the tool for every project), previews, then installs on confirmation. Flags for non-interactive use. Adds `package.json` and `bin/harness.js`.
+### Fixed
+- The git wrappers no longer print git's detached-HEAD advice when installing a tag.
+
 ## [1.6.0] - 2026-12-09
 Class: feature.
 ### Added

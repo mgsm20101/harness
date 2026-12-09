@@ -1,5 +1,5 @@
 # دليل استخدام الهارنس (عربي)
-النسخة 1.6 • English version: [GUIDE.en.md](GUIDE.en.md)
+النسخة 1.7 • English version: [GUIDE.en.md](GUIDE.en.md)
 
 ## 1. ما هو الهارنس؟
 الهارنس طريقة عمل منظمة تضيفها لأي مشروع تفتحه في Claude Code. مع الهارنس يحصل Claude على:
@@ -28,7 +28,7 @@
 الأمر الأول معاينة فقط. الثاني ينشئ الملفات ثم يشغّل الـ validator. للتثبيت مباشرة من repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.6.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.7.0 -Apply
 ```
 
 على Linux أو macOS استخدم: `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`
@@ -36,6 +36,24 @@
 **الطريقة اليدوية.** نفّذ `python tools/install.py --target <project>` للمعاينة، ثم أضف `--apply`.
 
 الـ installer لا يكتب فوق أي ملف. لو وجد ملفاً موجوداً بمحتوى مختلف، لا يثبّت أي شيء ويذكر اسم الملف.
+
+**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.7.0`. سيسألك سؤالين:
+1. الأداة: Claude Code أو Codex.
+2. المكان: هذا المشروع (الهارنس كاملاً)، أو الأداة نفسها لكل المشاريع (الـ skills المستقلة فقط).
+
+بعدها يعرض الملفات التي سيكتبها، ولا يثبّت إلا بعد أن ترد بـ `y`. لتخطي الأسئلة أضف `--tool claude|codex --scope project|user --yes`. المطلوب: Node 18+ و Python 3.10+ و git.
+
+**الأداة ومكان التثبيت.**
+- `-Tool claude` (الافتراضي): الـ skills في `.claude/skills/`، والـ agents في `.claude/agents/`.
+- `-Tool codex`: الـ skills في `.agents/skills/`. الـ subagents الخاصة بـ Claude لا تُثبَّت، فينفذ Codex كل المراحل بنفسه (`mode: inline`). ادمج الـ fragment في `AGENTS.md` بدلاً من `CLAUDE.md`.
+- `-Scope project` (الافتراضي): الهارنس كاملاً في الفولدر المحدد بـ `-Target`.
+- `-Scope user`: الـ skills التي تعمل بدون ملفات المشروع فقط (حالياً `harness-grill`). تُثبَّت في `~/.claude/skills` لـ Claude، أو في `~/.agents/skills` لـ Codex، وتصبح متاحة في كل المشاريع. باقي الهارنس يحتاج ملفات المشروع، لذلك يذكره الـ installer ضمن ما لم يُثبَّت.
+
+```powershell
+.\install.ps1 -Target D:\work\my-app -Tool codex -Apply
+.\install.ps1 -Scope user -Apply
+.\install.ps1 -Scope user -Tool codex -Apply
+```
 
 **بعد التثبيت:**
 1. ادمج محتوى `docs/harness/CLAUDE.fragment.md` في ملف `CLAUDE.md` الخاص بالمشروع (أنشئه لو غير موجود). لا تستبدل التعليمات الموجودة.

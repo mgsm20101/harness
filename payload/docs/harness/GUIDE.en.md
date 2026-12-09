@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 1.6 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 1.7 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open in Claude Code. It gives Claude a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.6.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.7.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -32,6 +32,24 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 **Manual.** `python tools/install.py --target <project>` to preview, then add `--apply`.
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
+
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.7.0`. It asks:
+1. Which tool: Claude Code or Codex.
+2. Where: this project (the full harness), or the tool for every project (the portable skills only).
+
+It shows what it will write and installs only after you answer `y`. To skip the questions, add `--tool claude|codex --scope project|user --yes`. Node 18+, Python 3.10+ and git are required.
+
+**Which tool, and where.**
+- `-Tool claude` (default): skills go in `.claude/skills/`, agents in `.claude/agents/`.
+- `-Tool codex`: skills go in `.agents/skills/`. The Claude subagents are skipped, so Codex runs every stage itself (`mode: inline`). Merge the fragment into `AGENTS.md` instead of `CLAUDE.md`.
+- `-Scope project` (default): the full harness, in the folder given by `-Target`.
+- `-Scope user`: only the skills that work without the project files (today `harness-grill`). They go into `~/.claude/skills` (Claude) or `~/.agents/skills` (Codex) and are available in every project. The rest of the harness needs the project files, so the installer lists it as not installed.
+
+```powershell
+.\install.ps1 -Target D:\work\my-app -Tool codex -Apply
+.\install.ps1 -Scope user -Apply
+.\install.ps1 -Scope user -Tool codex -Apply
+```
 
 **After installing:**
 1. Merge `docs/harness/CLAUDE.fragment.md` into your project's `CLAUDE.md` (create it if missing). Never replace existing instructions.

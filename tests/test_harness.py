@@ -155,6 +155,22 @@ class HarnessTests(unittest.TestCase):
             text=(BASE/'payload/docs/harness'/name).read_text(encoding='utf-8')
             missing=[s for s in skills if '/'+s not in text]
             self.assertEqual([],missing,f'{name} does not mention {missing}')
+    def test_codex_project_install(self):
+        installer.install(BASE/'payload',self.root,True,'codex','project')
+        self.assertTrue((self.root/'.agents/skills/harness-release/SKILL.md').is_file())
+        self.assertTrue((self.root/'tools/harness/validate.py').is_file())
+        self.assertFalse((self.root/'.claude').exists())
+    def test_user_scope_installs_portable_skills_only(self):
+        installer.install(BASE/'payload',self.root,True,'claude','user')
+        self.assertEqual(sorted(installer.PORTABLE_SKILLS),sorted(p.name for p in (self.root/'skills').iterdir()))
+        self.assertEqual(['skills'],[p.name for p in self.root.iterdir()])
+    def test_project_scope_needs_target_and_known_options(self):
+        with self.assertRaises(ValueError): installer.install(BASE/'payload',None,False,'claude','project')
+        with self.assertRaises(ValueError): installer.install(BASE/'payload',self.root,False,'cursor','project')
+        with self.assertRaises(ValueError): installer.install(BASE/'payload',self.root,False,'claude','global')
+    def test_portable_skills_exist(self):
+        for name in installer.PORTABLE_SKILLS:
+            self.assertTrue((BASE/'payload/.claude/skills'/name/'SKILL.md').is_file())
     def test_next_version_by_class(self):
         nv=versioner.next_version
         self.assertEqual('2.0.0',nv('1.4.2','major'))
@@ -197,6 +213,23 @@ class HarnessTests(unittest.TestCase):
         major_minor='.'.join(version.split('.')[:2])
         for guide in ('GUIDE.en.md','GUIDE.ar.md'):
             self.assertIn(major_minor,(BASE/'payload/docs/harness'/guide).read_text(encoding='utf-8').splitlines()[1])
+        self.assertEqual(version,json.loads((BASE/'package.json').read_text(encoding='utf-8'))['version'])
+    def npx_cli(self,*args):
+        if not shutil.which('node'): self.skipTest('node not installed')
+        return subprocess.run(['node',str(BASE/'bin/harness.js'),*args],capture_output=True,text=True,stdin=subprocess.DEVNULL,timeout=120)
+    def test_npx_cli_installs_project_with_yes(self):
+        result=self.npx_cli('--tool','codex','--scope','project','--target',str(self.root),'--yes')
+        self.assertEqual(0,result.returncode,result.stderr)
+        self.assertTrue((self.root/'.agents/skills/harness-grill/SKILL.md').is_file())
+        self.assertIn('AGENTS.md',result.stdout)
+    def test_npx_cli_without_yes_only_previews(self):
+        result=self.npx_cli('--target',str(self.root))
+        self.assertEqual(0,result.returncode,result.stderr)
+        self.assertIn('Rerun with --yes',result.stdout)
+        self.assertFalse(self.root.exists())
+    def test_npx_cli_rejects_bad_options(self):
+        self.assertEqual(2,self.npx_cli('--tool','cursor').returncode)
+        self.assertEqual(2,self.npx_cli('--target').returncode)
     def test_package_uses_lf(self):
         for p in BASE.rglob('*'):
             if p.is_file() and '.git' not in p.parts and '__pycache__' not in p.parts:

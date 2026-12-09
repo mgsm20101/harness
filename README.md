@@ -1,9 +1,19 @@
 # Claude Code Project Harness Starter
-Version 1.6.0 • 2026-12-09 • Python 3.10+ • No third-party Python packages.
+Version 1.7.0 • 2026-12-09 • Python 3.10+ • No third-party Python packages.
 
 Reusable project/document governance, not an application framework. Original starter inspired by Spec Kit and Superpowers; neither is bundled or required. Existing project skills were not supplied and have NOT been audited. No claim of live Claude Code execution is made.
 
 **User guide / دليل الاستخدام:** [English](payload/docs/harness/GUIDE.en.md) • [العربية](payload/docs/harness/GUIDE.ar.md). Both are installed into every project as `docs/harness/GUIDE.en.md` and `docs/harness/GUIDE.ar.md`.
+
+## Install with npx (Node 18+, Python 3.10+, git)
+Run it inside your project. It asks which tool (Claude Code or Codex) and where: this project (the full harness) or the tool for every project (the portable skills). It then previews, and installs after you confirm.
+```powershell
+npx github:mgsm20101/harness#v1.7.0
+```
+Without questions: `--tool claude|codex`, `--scope project|user`, `--target DIR`, `--yes` (install without asking), `--dry-run` (preview only). Without a terminal and without `--yes`, it only previews.
+```powershell
+npx github:mgsm20101/harness#v1.7.0 --tool claude --scope user --yes
+```
 
 ## Fast install (git or local folder)
 `install.ps1` (Windows PowerShell) and `install.sh` (POSIX sh) wrap the installer. A git source is shallow-cloned into a temporary staging folder that is removed afterwards; a local folder is used as is. Without `-Apply`/`--apply` they only preview. After applying they run the validator.
@@ -15,11 +25,13 @@ Reusable project/document governance, not an application framework. Original sta
 .\install.ps1 -Target D:\work\my-app -Apply
 ```
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.6.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.7.0 -Apply
 ```
 ```sh
-./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v1.6.0 --apply
+./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v1.7.0 --apply
 ```
+
+`-Tool claude|codex` picks the skills folder: `.claude/skills` for Claude, or `.agents/skills` for Codex, which gets no Claude subagents. `-Scope user` installs only the portable skills (today `harness-grill`) into `~/.claude/skills` or `~/.agents/skills`, with no `-Target`. The sh wrapper uses `--tool` and `--scope`.
 
 `-Source` defaults to the folder holding the script. Git sources need `git`; `-Ref` pins a branch or tag. Package files are LF-only (`.gitattributes`), so git and local installs produce identical bytes. The same no-overwrite rule applies: an already-installed older version conflicts and aborts; merge updates manually.
 
@@ -58,6 +70,12 @@ Open Claude Code at the project root. Use `/harness-workflow` for the standalone
 
 ## Updates and removal
 Preview a newer package in staging. Resolve conflicts by reviewing diffs and manually merging selected changes; there is no force mode. Back up or commit your own work according to project policy before manual changes. Keep customized files. Removal is manual and limited to files you have inspected; never delete governed project records merely to uninstall skills. No automatic cleanup or archive moves.
+
+## Version 1.7: install for Claude or Codex, per project or per user
+- `-Tool codex` installs the skills into `.agents/skills/`, skips the Claude-only subagents, and tells you to merge the fragment into `AGENTS.md`.
+- `-Scope user` installs the portable skills once for every project. Skills that depend on the project files are listed as not installed, never half-installed.
+
+النسخة 1.7: تقدر تسطّب لـ Claude أو لـ Codex، ويا إما جوه مشروع واحد يا إما على مستوى المستخدم لكل المشاريع.
 
 ## Version 1.6: change size drives process and version
 Every request is classified at start:

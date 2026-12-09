@@ -1,4 +1,6 @@
 # Verification
+1.7.0 (2026-12-09): npx front end (`bin/harness.js`) plus installer `--tool claude|codex` and `--scope project|user`. 34 unittest checks pass (npx CLI install with --yes, preview-only without a terminal, bad options rejected; Codex project layout, user scope installs only portable skills, option validation; package.json version matches VERSION). `npx D:/os/harness` previewed both a Codex project and a Claude user install; `npm pack` includes 59 files. Previewed a Codex project install (48 files, agents skipped) and a user-scope install (harness-grill only). Not tested: `npx github:mgsm20101/harness` from GitHub (needs the push), the interactive prompts in a real terminal, a live Codex session loading `.agents/skills`, and install.sh.
+
 1.6.0 (2026-12-09): change classes, harness-release, version.py, and registry kind `release`. 27 unittest checks pass, including:
 - the next version for every class, plus the 0.x rule;
 - version sources found in package.json and .csproj;

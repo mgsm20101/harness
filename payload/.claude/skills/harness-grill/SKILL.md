@@ -5,7 +5,7 @@ description: "Use when about to plan a feature, project or change, or whenever a
 
 # harness-grill
 
-Read `docs/harness/POLICY.md`, `docs/harness/PROJECT-MAP.md` (if present) and the project's own instructions first.
+Read `docs/harness/POLICY.md`, `docs/harness/PROJECT-MAP.md` (if present) and the project's own instructions first. This skill also works in a project without the harness: then skip the harness files and, at the finish, save the summary where the user asks (or keep it in the conversation) instead of the run folder and registry.
 
 Run this skill in the main session only. Subagents cannot talk to the user, so they never grill. They list their open questions in their HARNESS-RESULT block instead, and the main session asks them here.
 

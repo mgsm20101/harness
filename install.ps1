@@ -10,15 +10,24 @@
 .EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Apply              # install from this folder
 .EXAMPLE
-  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.6.0 -Apply
+  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.7.0 -Apply
+.EXAMPLE
+  .\install.ps1 -Target D:\work\my-app -Tool codex -Apply   # skills in .agents/skills, no Claude subagents
+.EXAMPLE
+  .\install.ps1 -Scope user -Apply                          # portable skills into ~/.claude/skills
+.EXAMPLE
+  .\install.ps1 -Scope user -Tool codex -Apply              # portable skills into ~/.agents/skills
 #>
 param(
-    [Parameter(Mandatory = $true)][string]$Target,
+    [string]$Target,
     [string]$Source = $PSScriptRoot,
     [string]$Ref,
+    [ValidateSet('claude', 'codex')][string]$Tool = 'claude',
+    [ValidateSet('project', 'user')][string]$Scope = 'project',
     [switch]$Apply
 )
 $ErrorActionPreference = 'Stop'
+if ($Scope -eq 'project' -and [string]::IsNullOrWhiteSpace($Target)) { throw 'Pass -Target <project folder> (or -Scope user).' }
 
 function Find-Python {
     foreach ($candidate in @(@('py', '-3'), @('python'), @('python3'))) {
@@ -34,7 +43,7 @@ try {
     if ($isGit) {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'git is required for a git source.' }
         $staging = Join-Path ([IO.Path]::GetTempPath()) ('harness-' + [guid]::NewGuid().ToString('N'))
-        $cloneArgs = @('clone', '--quiet', '--depth', '1')
+        $cloneArgs = @('-c', 'advice.detachedHead=false', 'clone', '--quiet', '--depth', '1')
         if ($Ref) { $cloneArgs += @('--branch', $Ref) }
         & git @cloneArgs -- $Source $staging
         if ($LASTEXITCODE -ne 0) { throw "git clone failed ($LASTEXITCODE)." }
@@ -48,13 +57,20 @@ try {
     }
     $py = Find-Python
     $pyExe = $py[0]; $pyArgs = @($py | Select-Object -Skip 1)
-    $installArgs = $pyArgs + @($installer, '--target', $Target)
+    $installArgs = $pyArgs + @($installer, '--tool', $Tool, '--scope', $Scope)
+    if ($Target) { $installArgs += @('--target', $Target) }
     if ($Apply) { $installArgs += '--apply' }
     & $pyExe @installArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    if ($Apply) {
+    if ($Apply -and $Scope -eq 'user') {
+        Write-Host "Next: restart $Tool so it loads the new skills."
+    } elseif ($Apply) {
         & $pyExe @($pyArgs + @((Join-Path $Target 'tools/harness/validate.py'), '--root', $Target))
-        Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project CLAUDE.md, then restart Claude Code.'
+        if ($Tool -eq 'codex') {
+            Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project AGENTS.md, then restart Codex.'
+        } else {
+            Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project CLAUDE.md, then restart Claude Code.'
+        }
     } else {
         Write-Host 'Preview only. Rerun with -Apply to install.'
     }
