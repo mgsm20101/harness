@@ -1,0 +1,63 @@
+<#
+.SYNOPSIS
+  Quick install of the harness into a project, from a git repository or a local folder.
+.DESCRIPTION
+  Clones a git source (shallow) into a temporary staging folder, or uses a local folder as is,
+  then runs tools/install.py. Without -Apply it only previews. The installer never overwrites:
+  any differing file aborts the whole install. The staging clone is removed afterwards.
+.EXAMPLE
+  .\install.ps1 -Target D:\work\my-app                     # preview from this folder
+.EXAMPLE
+  .\install.ps1 -Target D:\work\my-app -Apply              # install from this folder
+.EXAMPLE
+  .\install.ps1 -Target D:\work\my-app -Source https://github.com/<owner>/<repo>.git -Ref v1.3.0 -Apply
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Target,
+    [string]$Source = $PSScriptRoot,
+    [string]$Ref,
+    [switch]$Apply
+)
+$ErrorActionPreference = 'Stop'
+
+function Find-Python {
+    foreach ($candidate in @(@('py', '-3'), @('python'), @('python3'))) {
+        if (Get-Command $candidate[0] -ErrorAction SilentlyContinue) { return ,$candidate }
+    }
+    throw 'Python 3.10+ not found (tried py -3, python, python3).'
+}
+
+if ([string]::IsNullOrWhiteSpace($Source)) { throw 'Pass -Source <git URL or local folder>.' }
+$isGit = $Source -match '^(https?://|ssh://|file://|git@)' -or $Source.EndsWith('.git')
+$staging = $null
+try {
+    if ($isGit) {
+        if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw 'git is required for a git source.' }
+        $staging = Join-Path ([IO.Path]::GetTempPath()) ('harness-' + [guid]::NewGuid().ToString('N'))
+        $cloneArgs = @('clone', '--quiet', '--depth', '1')
+        if ($Ref) { $cloneArgs += @('--branch', $Ref) }
+        & git @cloneArgs -- $Source $staging
+        if ($LASTEXITCODE -ne 0) { throw "git clone failed ($LASTEXITCODE)." }
+        $root = $staging
+    } else {
+        $root = (Resolve-Path -LiteralPath $Source).Path
+    }
+    $installer = Join-Path $root 'tools/install.py'
+    if (-not (Test-Path -LiteralPath $installer) -or -not (Test-Path -LiteralPath (Join-Path $root 'payload'))) {
+        throw "Not a harness package (missing tools/install.py or payload): $root"
+    }
+    $py = Find-Python
+    $pyExe = $py[0]; $pyArgs = @($py | Select-Object -Skip 1)
+    $installArgs = $pyArgs + @($installer, '--target', $Target)
+    if ($Apply) { $installArgs += '--apply' }
+    & $pyExe @installArgs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    if ($Apply) {
+        & $pyExe @($pyArgs + @((Join-Path $Target 'tools/harness/validate.py'), '--root', $Target))
+        Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project CLAUDE.md, then restart Claude Code.'
+    } else {
+        Write-Host 'Preview only. Rerun with -Apply to install.'
+    }
+} finally {
+    if ($staging -and (Test-Path -LiteralPath $staging)) { Remove-Item -LiteralPath $staging -Recurse -Force }
+}

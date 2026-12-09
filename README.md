@@ -1,0 +1,69 @@
+# Claude Code Project Harness Starter
+Version 1.3.0 • 2026-12-09 • Python 3.10+ • No third-party Python packages.
+
+Reusable project/document governance, not an application framework. Original starter inspired by Spec Kit and Superpowers; neither is bundled or required. Existing project skills were not supplied and have NOT been audited. No claim of live Claude Code execution is made.
+
+## Fast install (git or local folder)
+`install.ps1` (Windows PowerShell) and `install.sh` (POSIX sh) wrap the installer. A git source is shallow-cloned into a temporary staging folder that is removed afterwards; a local folder is used as is. Without `-Apply`/`--apply` they only preview. After applying they run the validator.
+
+```powershell
+.\install.ps1 -Target D:\work\my-app
+```
+```powershell
+.\install.ps1 -Target D:\work\my-app -Apply
+```
+```powershell
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/<owner>/<repo>.git -Ref v1.3.0 -Apply
+```
+```sh
+./install.sh --target ~/work/my-app --source https://github.com/<owner>/<repo>.git --ref v1.3.0 --apply
+```
+
+`-Source` defaults to the folder holding the script. Git sources need `git`; `-Ref` pins a branch or tag. Package files are LF-only (`.gitattributes`), so git and local installs produce identical bytes. The same no-overwrite rule applies: an already-installed older version conflicts and aborts; merge updates manually.
+
+## Quick start (manual)
+Extract this ZIP into a separate staging directory, NOT over your repository.
+From that extracted directory:
+
+```sh
+python tools/install.py --target "/absolute/path/to/project"
+python tools/install.py --target "/absolute/path/to/project" --apply
+python "/absolute/path/to/project/tools/harness/validate.py" --root "/absolute/path/to/project"
+```
+
+On Windows use `py -3` instead of `python` if needed. The first command previews. The second creates missing files only. Any differing destination file aborts the entire preflight; identical files are skipped. There is no overwrite flag, deletion, Git operation, package installation, hook, or network operation. Installation is not transactional against concurrent writers: do not edit the destination while installing. On an I/O failure, inspect the printed created paths and rerun; existing files remain intact.
+
+New project: copy the relevant content of `docs/harness/CLAUDE.fragment.md` into a new root `CLAUDE.md` yourself. Existing project: review and merge the fragment into the existing file; never replace its instructions. The installer deliberately does not create or modify root CLAUDE.md or AGENTS.md.
+
+Open Claude Code at the project root. Use `/harness-workflow` for the standalone feature/bug lifecycle (see `docs/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md`, restart the session and inspect any skill-name collisions in other scopes.
+
+## Package map
+- `payload/.claude/skills/`: thirteen project-scoped skills.
+- `payload/.claude/agents/`: four stage subagents (planner, critic, implementer, reviewer) with a fixed `HARNESS-RESULT` return block.
+- `install.ps1`, `install.sh`: fast install from git or a local folder.
+- `payload/docs/harness/`: policy, templates, registry, integration guide and examples.
+- `payload/tools/harness/validate.py`: read-only structural and closure checks.
+- `tools/install.py`: dry-run-first additive installer.
+- `tests/test_harness.py`: isolated regression checks; run `python -m unittest discover -s tests -v`.
+- `SOURCES.md`: reference URLs and adaptation boundaries.
+- `VERIFICATION.md`: actual package checks and limitations.
+
+## الاستخدام بالعربية
+فك الضغط في مجلد منفصل، ثم نفّذ المعاينة قبل التثبيت. سجّل المستندات الحالية بمساراتها الأصلية بدل نسخها. ابدأ بـ `/harness-start` لتحديد حالة المشروع والملفات المتاحة، ثم استخدم مهارة المهمة المطلوبة. حالة `closed` تحتاج أدلة مرتبطة بالنسخة التي تم اختبارها؛ اجتياز فحص الحزمة لا يعني نجاح اختبارات التطبيق.
+
+## Updates and removal
+Preview a newer package in staging. Resolve conflicts by reviewing diffs and manually merging selected changes; there is no force mode. Back up or commit your own work according to project policy before manual changes. Keep customized files. Removal is manual and limited to files you have inspected; never delete governed project records merely to uninstall skills. No automatic cleanup or archive moves.
+
+## Version 1.3: orchestrator, subagents and SWOT refinement
+- The main Claude Code session running `/harness-workflow` is the orchestrator; subagents cannot start subagents, so coordination never moves into one.
+- Each stage subagent writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the file, and marks the stage blocked if both are missing.
+- `/harness-refine` loops plan → SWOT critique → revise until no critical/high issue is open, the round limit (default 3) is reached, or the user accepts the remaining risk.
+
+النسخة 1.3: الجلسة الرئيسية هي اللي بتنسّق الشغل، وكل sub-agent لازم يرجّع بلوك `HARNESS-RESULT` ويكتب نفس النتيجة في ملف، فالنتيجة متضيعش. وفيه لوب: خطة ← تقييم SWOT ← مراجعة المشاكل ← تعديل، لحد ما نوصل لصورة نهائية.
+
+## Version 1.2: fully standalone
+No Spec Kit or Superpowers installation, discovery, invocation or configuration is required. Their ideas are references only. The bundled harness-plan, harness-implement and harness-review procedures cover requirements, planning, task decomposition, TDD, root-cause diagnosis, review and final verification. harness-workflow coordinates them and persists status.
+
+Use `/harness-workflow` with your request. For planning only use `/harness-plan`; for an authorized task or bug use `/harness-implement`; for review use `/harness-review`. Targeted repairs of existing files are supported, while installation remains non-overwriting. Existing project skills are optional, not dependencies. Claude Code and the application's own build/test tools are separate runtime requirements; Python 3.10+ supports the installer and document validator.
+
+احتفظنا بأفكار التخطيط والاختبار كمرجع، لكن كل إجراءات العمل أصبحت داخل الحزمة نفسها. لا تحتاج تثبيت الأداتين أو ربطهما.

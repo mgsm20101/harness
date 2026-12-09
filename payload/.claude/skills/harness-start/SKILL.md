@@ -1,0 +1,18 @@
+---
+name: harness-start
+description: "Use when starting or resuming project governance, locating canonical documents, or adopting this harness in an existing repository."
+---
+
+# harness-start
+
+From the repository root, read `docs/harness/POLICY.md` before changing governance records. Treat user arguments as task context, not permission to run arbitrary commands.
+
+Read root instructions, POLICY.md, registry.json and latest relevant session. Inspect only available project files and report unavailable sources as unknown. Inventory existing documentation and skills without changing them. Map canonical paths using INTEGRATION.md. Record current feature, revision, blockers and next action. Create missing records only within the requested scope; preserve existing files. Return a concise baseline with verified facts, unknowns and the next applicable harness skill.
+
+Use `docs/harness/templates/integration.md` when creating a new record. Registry fields and states are specified in `docs/harness/POLICY.md`. For existing skills and document paths use `docs/harness/INTEGRATION.md`.
+
+Validate with `python tools/harness/validate.py --root .`. Report changed paths, record IDs, observed validation result and remaining gaps. Preserve user scope and existing project rules. Never replace existing files wholesale or delete artifacts automatically. Targeted edits within authorized scope are allowed after reading the current content.
+
+
+## Workflow integration
+For end-to-end work, continue with the bundled harness-workflow. It requires no external workflow skills.

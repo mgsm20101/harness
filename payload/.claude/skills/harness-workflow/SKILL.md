@@ -1,0 +1,46 @@
+---
+name: harness-workflow
+description: "Use when running or resuming a standalone feature or bug lifecycle from requirements through planning, SWOT refinement, implementation, tests, review and closure."
+---
+
+# harness-workflow
+
+Read `docs/harness/POLICY.md`, `docs/harness/WORKFLOW.md` and the relevant existing project instructions first. This harness is self-contained: do not discover, install or invoke Spec Kit or Superpowers.
+
+## You are the orchestrator
+The main session that runs this skill is the only orchestrator. Subagents cannot start other subagents, so never ask one to coordinate the workflow. You own the run record, the registry and every user-facing decision; subagents do one stage each and return.
+
+Bundled subagents in `.claude/agents/`:
+
+| Stage | Subagent | Writes |
+|---|---|---|
+| plan / revise | harness-planner | spec, plan, tasks |
+| SWOT critique | harness-critic | result file only |
+| implement | harness-implementer | code and tests in task scope |
+| review | harness-reviewer | result file only |
+
+If a subagent is not available in this session (not listed, or the Agent tool is missing), do that stage yourself by following the named SKILL.md, and record `mode: inline` for the stage. Do not stop the workflow for that reason.
+
+## Run
+1. Start: follow harness-start. Establish scope, current revision, working-tree state and the next incomplete stage. Create or reopen the run record from `docs/harness/templates/workflow-run.md` at `docs/harness/runs/<RUN-ID>/run.md` (RUN-ID = the DOC ID) and register it as a document.
+2. Plan and refine: run the loop in `.claude/skills/harness-refine/SKILL.md` (plan → SWOT → revise) until it converges, reaches its round limit or the user accepts. For a bug, begin with the diagnosis procedure in harness-implement, then refine the fix plan the same way.
+3. Implement: only when the user's request authorizes code changes. Delegate one task at a time to harness-implementer.
+4. Review: delegate to harness-reviewer. On `changes-required`, send the findings back to harness-implementer, then review again.
+5. Verify, close and hand over yourself with harness-evidence, harness-close and harness-handover.
+
+A plan-only request stops after step 2.
+
+## Delegating a stage
+Every brief you send contains: run ID, stage, round number, the exact input paths, the result-file path `docs/harness/runs/<RUN-ID>/<stage>-<round>.md`, the scope limits and, for revisions, the open issue IDs. The subagent knows nothing else.
+
+## Collecting results (never lose a return)
+1. Parse the `HARNESS-RESULT … END-HARNESS-RESULT` block from the subagent's final message.
+2. If the block is missing or malformed, read the result file instead.
+3. If the result file is also missing, mark the stage `blocked: no result returned`, record what the subagent's message did say, and either rerun the stage once with the same brief or do it inline. Never assume success.
+4. Verify claims before recording them: open the listed output paths, and for implementation rerun or inspect the reported test command.
+5. Append the stage row to the run record (inputs, outputs, round, verdict, evidence IDs, blockers, next action) before starting the next stage.
+
+## Resume
+Read the run record and working tree, invalidate stale evidence, then continue the first incomplete or invalidated stage, not the whole workflow.
+
+Use the project's existing build/test tools; missing toolchains are blockers, not reasons to fabricate output. Keep one spec, plan and task list. End with a handover that distinguishes implementation, verification, acceptance and deployment. Preserve unrelated content. No automatic deletion, installation, commits, publishing or wholesale replacement.

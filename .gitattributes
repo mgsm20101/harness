@@ -1,0 +1,2 @@
+# Keep package bytes identical across platforms so git and local installs never conflict.
+* text=auto eol=lf
