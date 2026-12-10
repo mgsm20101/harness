@@ -1,13 +1,15 @@
 #!/bin/sh
 # Quick install of the harness, from a git repository or a local folder.
 # Usage: ./install.sh [--target DIR] [--source GIT_URL|DIR] [--ref BRANCH_OR_TAG]
-#                     [--tool claude|codex] [--scope project|user] [--apply]
+#                     [--tool claude|codex] [--scope project|user] [--update] [--apply]
 # --scope project (default) needs --target. --scope user installs the portable skills
 # into ~/.claude/skills (claude) or ~/.agents/skills (codex).
-# Without --apply it only previews. The installer never overwrites; any differing file aborts.
+# Without --apply it only previews. A plain install never overwrites; any differing file aborts.
+# --update updates an existing install: untouched harness files are replaced (backed up), changed ones are kept
+# and their new version is staged in .harness-update/.
 set -eu
 
-target='' source=$(cd "$(dirname "$0")" && pwd) ref='' apply='' tool=claude scope=project
+target='' source=$(cd "$(dirname "$0")" && pwd) ref='' apply='' tool=claude scope=project update=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) target=$2; shift 2 ;;
@@ -16,6 +18,7 @@ while [ $# -gt 0 ]; do
     --tool) tool=$2; shift 2 ;;
     --scope) scope=$2; shift 2 ;;
     --apply) apply=--apply; shift ;;
+    --update) update=--update; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -48,6 +51,7 @@ esac
 set -- --tool "$tool" --scope "$scope"
 if [ -n "$target" ]; then set -- "$@" --target "$target"; fi
 if [ -n "$apply" ]; then set -- "$@" --apply; fi
+if [ -n "$update" ]; then set -- "$@" --update; fi
 "$py" "$root/tools/install.py" "$@"
 if [ -z "$apply" ]; then
   echo 'Preview only. Rerun with --apply to install.'

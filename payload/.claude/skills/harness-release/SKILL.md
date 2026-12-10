@@ -9,7 +9,7 @@ Read `docs/harness/POLICY.md`, `docs/harness/WORKFLOW.md` (Change class section)
 
 ## 1. Collect
 1. Find the last release: the registry record of `kind: release` with status `released` and the highest version. If there is none, this is the first release; the base is the version currently in the files.
-2. List the work since then: every `closed` feature or fix not yet linked to a released release, with its `class` (from the run record or the feature narrative). Run `python tools/harness/scan.py --root . --since <last release revision>` to catch changes that no record covers.
+2. List the work since then: every `closed` feature, and every `fixed` or `closed` bug, not yet linked to a released release, with its `class` (from the run record or the feature narrative). Run `python tools/harness/scan.py --root . --since <last release revision>` to catch changes that no record covers.
 3. Stop and report if any included feature is not closed, has stale evidence, or the scan shows code changes that no record explains. Nothing ships that was not verified.
 
 ## 2. Decide the version

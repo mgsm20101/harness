@@ -22,10 +22,13 @@ Defaults by change class (WORKFLOW.md): `major` and `feature` at most 3 rounds, 
 
 Stop early when a round produces no change in the open issue set: report the stall instead of repeating it.
 
+## In plan mode
+When the loop runs in plan mode (harness-plan), nothing is written during the rounds. The planner returns the full spec, plan and tasks under `content:`, and the critic returns its SWOT and issues under `content:`. You keep the current draft and every round's issue table in the plan file. After the user approves the plan through `ExitPlanMode`, write the round records listed below.
+
 ## Records
 Each round writes `docs/harness/runs/<RUN-ID>/plan-<round>.md` and `docs/harness/runs/<RUN-ID>/critique-<round>.md` (template: `docs/harness/templates/refinement.md`). The run record keeps one row per round: open issues by severity, resolved IDs, verdict. Accepted risks are recorded with who accepted them and when. Earlier rounds are kept, never overwritten.
 
 ## Finish
-Report to the user: final plan path, number of rounds, issues resolved, issues accepted as risk, and the final SWOT summary. Planning is not evidence of implemented behavior. Proceed to implementation only if the request authorizes it.
+Show the final plan to the user in the `docs/harness/templates/plan-review.md` layout (through `ExitPlanMode` in plan mode). Include the number of rounds, issues resolved, issues accepted as risk, and the final SWOT summary. Writing and implementation wait for the user's approval. Planning is not evidence of implemented behavior. Proceed to implementation only if the request authorizes it.
 
 Preserve unrelated content. No automatic deletion, installation, commits, publishing or wholesale replacement.

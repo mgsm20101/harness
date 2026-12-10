@@ -24,6 +24,18 @@ Reach a shared, complete understanding before anything is planned. That means ev
 
 Ask in the user's language. Keep code, paths and technical terms in English.
 
+## Show questions as choices
+When a question has a known set of answers, the user picks; they do not type.
+- **Claude Code:** use the `AskUserQuestion` tool. It shows clickable options, works in plan mode, and always adds an "Other" box for a free answer. If it is listed as deferred, load it first with ToolSearch (`select:AskUserQuestion`).
+  - 2 to 4 options per question. The recommended option goes first, with "(Recommended)" at the end of its label. Each option's description says what it changes in the plan.
+  - `multiSelect: true` when several answers can hold together (which roles, which platforms, which integrations). `multiSelect: false` when exactly one must win (rollout style, data owner, yes/no).
+  - `header`: a short chip of 12 characters at most naming the branch, such as `Scope`, `Roles` or `Rollout`.
+  - Use `preview` to compare concrete options side by side: screen layouts, API shapes, data models, code snippets.
+  - One question per call is the default. Up to 4 per call only when they are independent siblings on the same branch, where no answer changes another question.
+  - Write each question so it stands alone. The dialog may hide earlier messages, so name the thing being decided inside the question.
+- **Open questions** (the why, numbers, names, free description): ask in plain text, with your recommended answer.
+- **Other tools (Codex and others):** use the tool's own question or choice UI if it has one. Otherwise write numbered options, mark the recommended one, and say "reply with the number, several numbers, or your own answer".
+
 ## Branches to cover
 Skip a branch only when it truly does not apply, and record why.
 
@@ -48,7 +60,7 @@ Skip a branch only when it truly does not apply, and record why.
 
 ## Finish
 1. Summarize the shared understanding in short sections: outcome, users, scope in/out, key decisions, assumptions, deferred items. Ask the user to confirm it or correct it.
-2. Write `docs/harness/runs/<RUN-ID>/grill.md` (or `grill-<round>.md` for critique follow-ups) from `docs/harness/templates/grill.md`. Use one row per question, with IDs `Q-<nn>`. Each answer records its source: the user, a code path, or an assumption.
+2. In plan mode nothing is written yet: keep the record in the plan and write it right after the user approves the plan (harness-plan). Otherwise write `docs/harness/runs/<RUN-ID>/grill.md` (or `grill-<round>.md` for critique follow-ups) from `docs/harness/templates/grill.md`. Use one row per question, with IDs `Q-<nn>`. Each answer records its source: the user, a code path, or an assumption.
 3. Register it as `kind: document` linked to the feature. The planner reads it, and requirements cite the `Q-` IDs they come from.
 
 Planning starts only after the user confirms the summary, or explicitly accepts the open items as assumptions.

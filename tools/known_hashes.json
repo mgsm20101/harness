@@ -1,0 +1,206 @@
+{
+ ".claude/agents/harness-critic.md": [
+  "11ed0e9104896acf3c896303b107e873b9e15d34a2bce9d63ffa566a5f6ec62f",
+  "676ed508c53b9a654df9dc672caf80f596c1b15ba077186034e7e2b7b7cafac6",
+  "87de69c3728e22d4374972c0c607c17ab7e5a3a509f00160d4ac8904bfbbdfca"
+ ],
+ ".claude/agents/harness-explorer.md": [
+  "e393a9170a642bfeb62738f61e9276d27966b5b2d4e00883544a806ca5aaf0ff"
+ ],
+ ".claude/agents/harness-implementer.md": [
+  "5f91dabd6c6b2dbd2ac9c6bb8cd7012617c195695f651640c513318828d7cfab"
+ ],
+ ".claude/agents/harness-planner.md": [
+  "6c2606336248cd29ad79d882590a43c16440e72ea8604b09061972307d802f3c",
+  "ca7eed6ebedf43c5b3a467afb83e1afb8e63808fd02b7f81e6e9b245e27b0d43",
+  "f276181e3f0ad1d397586f50a48ddaef4a0665b012f2ff177de7b8d9704114dc"
+ ],
+ ".claude/agents/harness-reviewer.md": [
+  "485a98fd33cd2c01d4094f3725fc8c77a7ca972a5cf633f6b885fda747efb567"
+ ],
+ ".claude/skills/harness-adr/SKILL.md": [
+  "8b3e383ae752fc8266cbee4936a6b35a404226c1f684e41ab40831e47825c5a0"
+ ],
+ ".claude/skills/harness-bug/SKILL.md": [
+  "457c13f971ea59920938f84f76f545f5afbb0e4c439b047e5d6ac7a354111073"
+ ],
+ ".claude/skills/harness-close/SKILL.md": [
+  "a9c3765028c72dcad5ef8e3ed4213db70e00439564e4a655ab97303009209bb7"
+ ],
+ ".claude/skills/harness-evidence/SKILL.md": [
+  "59f51a178e3e7d19124f41b8fc20f442e367e467a66edbd871a5dd3cb76b2ad8"
+ ],
+ ".claude/skills/harness-feature/SKILL.md": [
+  "bc1b8639822314f2cc774521208270505426564d90c56cd24b6a8656da937adf"
+ ],
+ ".claude/skills/harness-grill/SKILL.md": [
+  "332662c1b5c823f7cd27d3345a04079d860ed3fe938e1028d5bb509632fe7245",
+  "6782061f07592f4b0e1be16c520cd30e487361bd19c2f0fd5aa1e309b7bf431a",
+  "cf0907bba270ff29330d38272d9e88a3badb1458bbb221de276ff212617242b6"
+ ],
+ ".claude/skills/harness-handover/SKILL.md": [
+  "c5348c8046681727ceb6a696e54986f18b7c3049b0fcd77cd95a854ce046f2bf"
+ ],
+ ".claude/skills/harness-implement/SKILL.md": [
+  "16454864743b986434cfc13fcfdbaf1d1a4fa7c3cc8097df1c79cf6ec9f0c6ea"
+ ],
+ ".claude/skills/harness-lifecycle/SKILL.md": [
+  "45690b8b38bf792ed9b00a277e0d8fb1c0ac772337b85beb9b079129b0eb9424",
+  "6561a5962566026b37412799cc54fad4cb2978fc32ae402ab21817d0b2efc932"
+ ],
+ ".claude/skills/harness-plan/SKILL.md": [
+  "a6ea8e6e6b56431a019d5832311d80d452ccd91eb9a076a3272006cadebb4ef7",
+  "ce7e4f963c3823fd0181d941d2465b84f0a3b465fde6e476504d24135f3af611",
+  "f9be6fbadb8dc24f24c7d3d7ddc1e49179b2864238c0c9792e0cdd2677d60ec5"
+ ],
+ ".claude/skills/harness-refine/SKILL.md": [
+  "01b32a25997824794f6071a6c0badfde03e4d2fe745b597c9a22251cee07df1d",
+  "a089b1d6faf46bc80101f5b4340c27f717e3fc41c220154400efcd9080bb3705",
+  "bbb89bf3233ca0c5bb986dc69389150945e836d06eb05b1914269b9498e2cd99"
+ ],
+ ".claude/skills/harness-release/SKILL.md": [
+  "31f263103916c8bc4aef6d21841cce3764138db174c3c1ba6deda1c51f81bcc3",
+  "62c5d170e3cffb045d2d92ae4a87d9993eebfa8cab33e4a8689a007c2dfbb695"
+ ],
+ ".claude/skills/harness-review/SKILL.md": [
+  "67936580988c9152f5135ec9ce3d70c98ccc332d4fa38bcd350725841ce91c4c"
+ ],
+ ".claude/skills/harness-start/SKILL.md": [
+  "314ff2272cb2982c290551edd14f443bedf239b9ea401e0128f5136f7396547b",
+  "dcc28902203a807b4244fbc7f9288d9812cdbc70559d5a9d3b1b471e8c212815"
+ ],
+ ".claude/skills/harness-status/SKILL.md": [
+  "31aecff5b7cc65fd645e003cd0faefb0624b6fa60d64409a92ee01c4680d15cc",
+  "35667ae559aa66206f1af830d6ec786a228eaab12e43d9506a7183743d5cabd5"
+ ],
+ ".claude/skills/harness-sync/SKILL.md": [
+  "8657d7c1543801993324901db0fa503501b435ef15e3aba521730aab72f13621"
+ ],
+ ".claude/skills/harness-understand/SKILL.md": [
+  "9b0e76fedfa943a6670efcedc7b1ba85a2d853e72c2374eec0284b4daa9a88be"
+ ],
+ ".claude/skills/harness-workflow/SKILL.md": [
+  "4427a9d30d7629b178caa18ac04250d3a3f8a48dff197bf947d0457782344cde",
+  "958155ad6795d372d39af3c037550fe86ead980eda69e975351600f4cd841126",
+  "e1a8142005d28005dee5ce83a5a0ee9e3547a5560211120b52754e6cf9f27da6"
+ ],
+ "docs/harness/CLAUDE.fragment.md": [
+  "08b89df5572940c26f46af473c7c809ff14c81c1d0bf88551dbfcf99fdb73663",
+  "2a69dc881372cd01fc92c3b3647a9982172d7dff23ae3953496f58d7941c8528",
+  "6b5ae18d96865c07c77a5886b62b2a8f4f4e60ce6516f2f9d190a62e858aa48a",
+  "d95e316e360b78cab6c869519568ad87a50cac80a9ad106a0f158b01a06b1646"
+ ],
+ "docs/harness/EXAMPLE.md": [
+  "8c2f0a3a91d20db7cee221251fb0acd72c9f45d11286d87aeec33808f32d16f1"
+ ],
+ "docs/harness/GUIDE.ar.md": [
+  "7dbdaf7f5e6fc34f85f51e4dffeac0e9018f06aa11630b9794c7773effe52b37",
+  "7fee83660dd652c123a491bd364e8cde9fe3bd64488b86451e5069189e0b8d6d",
+  "af565c2654530896db7a9fb6cb34de73f8d571d3480fc793c5679d784e6452ef"
+ ],
+ "docs/harness/GUIDE.en.md": [
+  "11f59ea44f0c0c96aac2b44d684fcad70b8d8dde40c9885d413aa9eb06006197",
+  "887c849a7c458ce1a5761247cb275fc9a4fbcaa65073944d83bb3832670b5ea3",
+  "c7c43942cbc88e5e20c205b5662d1431302948d886dcf10b26c1bae7de120112"
+ ],
+ "docs/harness/HARNESS-VERSION": [
+  "3eb1ef94b5890ca727158b106142685c8733b0ace5bcb4cf3f0ac14f9f0643f4"
+ ],
+ "docs/harness/INTEGRATION.md": [
+  "483822e32c6c0158ddcfafdf7799d3d7ec8383f6f7e69b2267b92dc15a1dba3a"
+ ],
+ "docs/harness/POLICY.md": [
+  "097e19e7a3f3677af8e5b1aef59c63687c79dfe2cd6d9b090dd2f30820b638e1",
+  "6503d44ea35d1091060433107c1afd1958c353c1562a311d32f8542dcf8ec35a",
+  "7ca363a8d198e34d0a11d50165aa8b34c013bff01e23f36364b13fd95dcb82ee",
+  "84c358e7f42ee3587386cb66ec7421d2ce605755478406ab35bda86d2957977c"
+ ],
+ "docs/harness/STATUS.md": [
+  "21a88de498ca8aff6a79e733e0e595e0194be542b0785ffb5453a99158cc2daf"
+ ],
+ "docs/harness/WORKFLOW-EVALS.md": [
+  "ab0715c85d535919d6b6e49d9b38f849697f3d6d28f8e9424df12a007d4b94bb",
+  "e4187b8cd6f329ee387fb965de376c9624119bde5aa71f4b486d62d09a7504c4"
+ ],
+ "docs/harness/WORKFLOW.md": [
+  "44c131715059a176f18abb81fd6776921a237d86d704f81fdf475498cab404eb",
+  "66ce3b918eb985fb21bab223a54f922af12eb975ff1935faf3f2a60c5e305870",
+  "9d4bd9e929026e65e219ca2b3957de2e4454d53976f13b51a99529f0e4336938",
+  "ae987717aa9967e876c09cd88a1307fbfaa4f3d1faaa66ce1c34e2dd1e7a30c0"
+ ],
+ "docs/harness/registry.json": [
+  "63667d1127b24336b07c4a56c62666faa1a65ab797fc4178f03754547ac0b77a"
+ ],
+ "docs/harness/templates/adr.md": [
+  "f2f5e9084edc148f37a88d77964c193dc919e1129947e2a9d3bb477dbe40e5c0"
+ ],
+ "docs/harness/templates/bug.md": [
+  "0723e3c09b4c8e619fcaa25897a6f6f3df6d0b55a3a3467fdecbca6e90838f69"
+ ],
+ "docs/harness/templates/closure.md": [
+  "c043f187bb98b2dd3f51940b5f3c17387aebac09f4a9c20c64b0305a9bc62008"
+ ],
+ "docs/harness/templates/evidence.md": [
+  "4ddf75e1331577e87a71139a938949e794455fd5cc45bc11c504d71ad445a3a7"
+ ],
+ "docs/harness/templates/feature.md": [
+  "e255924edcfbb6c975bc7c43ce985fadda446a3583f0e053f20d7d55e42b4dd5"
+ ],
+ "docs/harness/templates/grill.md": [
+  "b0a85322cd5bd6804a217beb6064af7772f1c687b108c8cca9ea9ad414e2ae7a"
+ ],
+ "docs/harness/templates/integration.md": [
+  "e3b3bfec87b1df240c2fe3e23277040d5880b256a84a369bded40cebb5fdfe5f"
+ ],
+ "docs/harness/templates/lifecycle.md": [
+  "7aeda923eb9e1d51e12fa95c8216189796ed9fe6c7de4aa6231b5b6204394d58"
+ ],
+ "docs/harness/templates/plan-review.md": [
+  "f0315a71c74f9c252c0592870460eabe16dbcf59e864aaec9c873cc02148a05e"
+ ],
+ "docs/harness/templates/plan.md": [
+  "a3b1259f2d78a572827b1b3aa5b2a98b00134857e095cdae6dd7688c30ca4e11"
+ ],
+ "docs/harness/templates/project-map.md": [
+  "78155b3c6db21b1d5b2470e21056668f62c7499caf889233875cf96fc3f308f3"
+ ],
+ "docs/harness/templates/refinement.md": [
+  "a7b0a89e346a2a3944179606e8038fddd087c1007dafe25e7f08c78ebb29c91b"
+ ],
+ "docs/harness/templates/release.md": [
+  "e66765c8ee4a94799c6d907c2ea3d9f44ded35cff95fabc7ce0b1909c352f28f"
+ ],
+ "docs/harness/templates/requirement.md": [
+  "a9fc0d9d7e14399d1ff8890b983bea16cdf4f37bb1ee5ae62b86afb7eb27ba1c"
+ ],
+ "docs/harness/templates/review.md": [
+  "df7164741931c226a99bc7434a274b2624288a7494415b1f5566ac2f0d36f1df"
+ ],
+ "docs/harness/templates/session.md": [
+  "c66d0567ef10b4bd2ab35e3266ef14a5f4281ed34d21ab8fa7cd6ce2aa70b8e7"
+ ],
+ "docs/harness/templates/status.md": [
+  "d9ef1b499d08373ea866741e166f0b39bd7d092b88eb0c068f89d561c974e559"
+ ],
+ "docs/harness/templates/sync.md": [
+  "d5938171c1147acc02678ea114c6140a0204a83908920be2f68e771b4387494e"
+ ],
+ "docs/harness/templates/task.md": [
+  "2a59c2bf87931e5c87ae177922e92ebcbb845760d1cbf52595a306925432a5b6"
+ ],
+ "docs/harness/templates/workflow-run.md": [
+  "122d2affdd8ff8d421cc8334d4c4a2d2046eaed1c17342699e93351d304f4ab9"
+ ],
+ "tools/harness/scan.py": [
+  "dc0504311d09d71d9e1d0e204daa4ddf7db5c78c568da4e7889764e62e8c3f5a",
+  "dd25500d481bea2f3e5e6ac9babb638888b6f1a79077171796311ceb8b30e978"
+ ],
+ "tools/harness/validate.py": [
+  "848bdbb20e19b08b8b0a340e191cc40248c6ba7527fe9bcacc6687b0ffd508d3",
+  "a35ac70c71d4eb797eee226c2b5c5abd44c6e619ec3fc743dd6162f54221f589",
+  "f8b937d998c46a9210cd9f67b067c3859545fe931e399adabe5886f676d5f470"
+ ],
+ "tools/harness/version.py": [
+  "becab3269726b9d1b59199e8d22e405a0a050003c62071247e9ec2d8ef2f0e26"
+ ]
+}

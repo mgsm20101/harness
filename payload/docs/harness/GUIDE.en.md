@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 1.7 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 1.8 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open in Claude Code. It gives Claude a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.7.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.7.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.8.0`. It asks:
 1. Which tool: Claude Code or Codex.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 
@@ -66,6 +66,17 @@ It shows what it will write and installs only after you answer `y`. To skip the 
 `/harness-workflow Add CSV export to the orders page`
 Claude first interviews you (see "Grill me" below), then plans, runs the SWOT refinement loop, and shows you the final plan. After you approve, it implements with tests, gets a review, records evidence and asks you to accept closure.
 
+**Planning happens in plan mode, and you see the plan first.**
+When you ask for a plan ("plan this", `/harness-plan`), Claude switches to plan mode, where it can read but not change anything. There it:
+1. asks its questions;
+2. runs the SWOT rounds;
+3. shows you the whole plan in one fixed layout: summary, scope, decisions, requirements, steps with files, risks, SWOT, open items, and the files it will write.
+
+You approve it, or ask for changes and get a revised plan. Only after approval does it write the spec, plan and tasks. In Codex or another tool, Claude asks you to switch to its read-only mode if it has one. Otherwise it shows the same plan and waits for your explicit "approved".
+
+**Questions you click, not type.**
+A question with known answers appears as clickable choices. The recommended answer comes first. "Other" is always there for your own answer. Questions where several answers fit (roles, platforms) let you tick more than one. Open questions (why, numbers, names) stay as text. In tools without a choice box, you get numbered options and can reply with one or more numbers.
+
 **Grill me: full understanding before any plan.**
 `/harness-grill I want to add a loyalty points system`
 Claude asks one question at a time, each with its recommended answer, so you can reply "ok". It asks the why behind every requirement until it reaches the real business reason. It turns vague words like "fast" or "all users" into numbers and rules, and checks the code before asking anything the code can answer. It covers purpose, users, scope, data, flows, edge cases, integrations, security, rollout and acceptance. Say "you decide" to accept its recommendation as an assumption, or "enough" to stop. It ends with a summary for you to confirm, saved in `grill.md`. Planning starts after that. `/harness-workflow`, `/harness-plan` and `/harness-refine` run this step automatically.
@@ -74,7 +85,21 @@ Claude asks one question at a time, each with its recommended answer, so you can
 `/harness-refine Plan moving authentication to OAuth`
 The loop is: plan → SWOT critique → fix the issues → critique again. It stops when no critical or high issue is left, after 3 rounds (you can say "up to 5 rounds"), or when you accept the remaining risk. No code is written.
 
-**Bug.**
+**Report or log a bug.**
+`/harness-bug the orders total is wrong when a coupon is applied`
+
+Claude first searches the code and logs for the error. It then asks only what is missing:
+- as text: steps, expected vs actual, and the error;
+- as clickable choices: severity, how often it happens, which environments (several allowed), whether it worked before, and whether there is a workaround.
+
+It checks for a duplicate and saves the report as `BUG-NNN` in `docs/harness/bugs/`. Then you choose:
+- **Fix now:** it goes through the bug flow below and is released as a PATCH.
+- **Later:** it stays open, and `/harness-status` lists open bugs by severity.
+- **Won't fix**, or **duplicate**.
+
+A bug is closed only when a passing regression test at the fix revision is recorded.
+
+**Fix a bug.**
 `/harness-workflow Orders total is wrong when a coupon is applied`
 Claude reproduces the bug, finds the root cause, writes a failing test, then the smallest fix, then review and verification.
 
@@ -127,6 +152,7 @@ Claude collects the closed work since the last release and takes the largest cla
 | `/harness-status` | a progress and blockers report |
 | `/harness-lifecycle` | archiving or superseding old records |
 | `/harness-release` | shipping closed work as a new version (MAJOR/MINOR/PATCH by change class) |
+| `/harness-bug` | reporting or logging a bug (BUG-NNN), then fixing now or later |
 | `/harness-handover` | ending a session or handing work over |
 
 ## 7. How Claude delegates (agents)
@@ -173,7 +199,19 @@ Both can be added to CI next to your real tests; they never replace them.
 - **Your project rules win.** The harness adds to `CLAUDE.md`; it does not replace it.
 
 ## 11. Updating and removing the harness
-- **Update.** Preview the new version against your project. Conflicting files are listed, and nothing is written. Compare each one and merge by hand; keep your customizations.
+- **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
+  ```powershell
+  npx github:mgsm20101/harness#v1.8.0
+  ```
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Update -Apply`)
+
+  It shows the plan first: new files, files it will update, and files it will keep. Then:
+  - Harness files you never changed are replaced. The old copy is backed up in `.harness-update/<date>/backup/`.
+  - Files you changed are kept as they are. The new version is placed in `.harness-update/<date>/new/` for you to merge. Ask Claude: "merge the harness update in .harness-update/<date>".
+  - `registry.json` and `STATUS.md` hold your project data and are never touched.
+  - `docs/harness/HARNESS-VERSION` shows the installed version.
+
+  After the update, check `CLAUDE.fragment.md` for new lines to bring into your `CLAUDE.md`, then restart Claude Code. Delete `.harness-update/` when you are done, or keep it out of git.
 - **Remove.** Delete only the harness files you have checked (`.claude/skills/harness-*`, `.claude/agents/harness-*`, `tools/harness/`). Keep `docs/harness/` records if you want the history.
 
 ## 12. Troubleshooting

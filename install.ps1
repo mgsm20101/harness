@@ -10,13 +10,15 @@
 .EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Apply              # install from this folder
 .EXAMPLE
-  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.7.0 -Apply
+  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Apply
 .EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Tool codex -Apply   # skills in .agents/skills, no Claude subagents
 .EXAMPLE
   .\install.ps1 -Scope user -Apply                          # portable skills into ~/.claude/skills
 .EXAMPLE
   .\install.ps1 -Scope user -Tool codex -Apply              # portable skills into ~/.agents/skills
+.EXAMPLE
+  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Update -Apply   # update an existing install
 #>
 param(
     [string]$Target,
@@ -24,6 +26,7 @@ param(
     [string]$Ref,
     [ValidateSet('claude', 'codex')][string]$Tool = 'claude',
     [ValidateSet('project', 'user')][string]$Scope = 'project',
+    [switch]$Update,
     [switch]$Apply
 )
 $ErrorActionPreference = 'Stop'
@@ -59,6 +62,7 @@ try {
     $pyExe = $py[0]; $pyArgs = @($py | Select-Object -Skip 1)
     $installArgs = $pyArgs + @($installer, '--tool', $Tool, '--scope', $Scope)
     if ($Target) { $installArgs += @('--target', $Target) }
+    if ($Update) { $installArgs += '--update' }
     if ($Apply) { $installArgs += '--apply' }
     & $pyExe @installArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

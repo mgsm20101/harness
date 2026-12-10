@@ -1,6 +1,26 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.8.0] - 2026-12-10
+Class: feature.
+### Added
+- Planning runs in plan mode: `/harness-plan` calls `EnterPlanMode`, shows the plan through `ExitPlanMode`, and writes the grill record, spec, plan and tasks only after approval. Other tools: read-only mode or an explicit approval gate.
+- `templates/plan-review.md`: one fixed layout for showing a plan.
+- Grill questions as clickable choices through `AskUserQuestion` (single or multi select, recommended first, "Other" always available), with numbered options in tools without a choice UI.
+- Planner and critic return `content:` when they cannot write in plan mode.
+- `/harness-bug` and registry kind `bug` (`BUG-NNN`):
+  - captures a report with clickable questions (severity, frequency, environments, regression, workaround) and checks for duplicates;
+  - then fixes the bug now, keeps it open, or marks it won't-fix or duplicate;
+  - a closed bug needs passing regression evidence at its revision;
+  - releases refuse unfixed bugs;
+  - harness-status lists open bugs.
+- Safe update of an existing install (`--update`, `-Update`, detected automatically by npx):
+  - untouched harness files are replaced, with a backup;
+  - files the project changed are kept, and the new version is staged in `.harness-update/`;
+  - `registry.json` and `STATUS.md` are never touched;
+  - `tools/known_hashes.json` (built by `tools/build_known_hashes.py`) recognizes every earlier version;
+  - `docs/harness/HARNESS-VERSION` records the installed version.
+
 ## [1.7.0] - 2026-12-09
 Class: feature.
 ### Added

@@ -24,7 +24,7 @@ If a subagent is not available in this session (not listed, or the Agent tool is
 ## Run
 1. Start: follow harness-start. Establish scope, current revision, working-tree state and the next incomplete stage. Create or reopen the run record from `docs/harness/templates/workflow-run.md` at `docs/harness/runs/<RUN-ID>/run.md` (RUN-ID = the DOC ID) and register it as a document.
 2. Classify: decide the change class (`major`, `feature`, `small`, `chore`) from the request and the code it touches, using the table in WORKFLOW.md. Tell the user the class and its reason in one line. Record it in the run record. The class sets grill depth, refine rounds, review depth and the version bump.
-3. Grill, plan and refine: first interview the user with harness-grill (you, the main session, ask; subagents never do), then run the loop in `.claude/skills/harness-refine/SKILL.md` (plan → SWOT → revise) until it converges, reaches its round limit or the user accepts. For a bug, begin with the diagnosis procedure in harness-implement, then refine the fix plan the same way.
+3. Grill, plan and refine in plan mode (harness-plan → Plan mode). Show the final plan with the plan-review layout, and write nothing until the user approves. First interview the user with harness-grill (you, the main session, ask; subagents never do), then run the loop in `.claude/skills/harness-refine/SKILL.md` (plan → SWOT → revise) until it converges, reaches its round limit or the user accepts. For a bug, first make sure it is registered with harness-bug, then begin with the diagnosis procedure in harness-implement, then refine the fix plan the same way.
 4. Implement: only when the user's request authorizes code changes. Delegate one task at a time to harness-implementer.
 5. Review: delegate to harness-reviewer. On `changes-required`, send the findings back to harness-implementer, then review again.
 6. Verify and close yourself with harness-evidence and harness-close.
@@ -38,7 +38,7 @@ Every brief you send contains: run ID, stage, round number, the exact input path
 
 ## Collecting results (never lose a return)
 1. Parse the `HARNESS-RESULT … END-HARNESS-RESULT` block from the subagent's final message.
-2. If the block is missing or malformed, read the result file instead.
+2. If the block is missing or malformed, read the result file instead. In plan mode, there is no file: the text is in the block's `content:` field.
 3. If the result file is also missing, mark the stage `blocked: no result returned`, record what the subagent's message did say, and either rerun the stage once with the same brief or do it inline. Never assume success.
 4. Verify claims before recording them: open the listed output paths, and for implementation rerun or inspect the reported test command.
 5. If the block lists `questions`, ask the user through harness-grill before the next stage; never answer them yourself on the user's behalf.

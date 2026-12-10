@@ -10,6 +10,7 @@ All procedures are bundled under `.claude/skills/harness-*`. No Spec Kit, Superp
 | Grill | harness-grill (main session only) | user confirmed the shared understanding; every branch resolved, assumed or deferred with an owner |
 | Define/plan/tasks | harness-plan + harness-feature | measurable requirements, one consistent plan, traceable tasks |
 | Refine | harness-refine | SWOT loop converged (no critical/high issue open), round limit reported, or risk accepted by the user |
+| Report bug | harness-bug | complete report, duplicates checked, BUG-NNN registered with severity; fix now, later, won't fix or duplicate decided |
 | Diagnose/fix | harness-implement | reproduced defect and supported root cause before fix |
 | Implement/test | harness-implement | scoped changes, meaningful test evidence and visible failures |
 | Review | harness-review | findings and dispositions; unresolved blockers explicit |
@@ -36,7 +37,7 @@ Rules:
 - When in doubt between two classes, take the larger one. Downgrading needs the user's agreement.
 - Re-check the class against the real diff before release. A change classified `small` that turns out to break compatibility is escalated to the user and reclassified; it is never shipped as a patch silently.
 - One release takes the largest class among the closed features it contains.
-Bug: start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close.
+Bug: report (harness-bug) → start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close.
 
 ## Orchestrator and subagents
 The main Claude Code session running harness-workflow is the orchestrator. Subagents cannot start subagents, so coordination never moves into one. Stages are delegated to `.claude/agents/harness-explorer`, `harness-planner`, `harness-critic`, `harness-implementer` and `harness-reviewer`. Each writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends its reply with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the result file, and marks the stage blocked if both are missing; it never assumes a silent subagent succeeded. Without subagent support the orchestrator runs the same procedure inline and labels it. Amend existing spec/tasks only as needed; do not force a new feature specification for a small regression.

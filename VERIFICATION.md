@@ -1,4 +1,13 @@
 # Verification
+1.8.0 (2026-12-10): plan mode, clickable grill questions, harness-bug, and safe update. 40 unittest checks pass, including:
+- markers for EnterPlanMode/ExitPlanMode, the plan-review template, AskUserQuestion with multiSelect, and the agents `content:` fallback (text checks, not behaviour);
+- bug rules: severity, revision when fixed, passing regression evidence to close, duplicate_of, no release with an unfixed bug;
+- update: an untouched older file is replaced and backed up, a changed file is kept with its new version staged, registry.json is left alone, a CRLF copy counts as unchanged, a deleted file is restored, preview writes nothing, a second update stages nothing twice, plain install refuses and suggests --update, npx switches to update automatically, known hashes cover the payload.
+
+A real v1.6.0 install (from git archive) updated to 1.8.0: 4 new, 14 updated, 1 changed file kept and staged; a second run changed nothing.
+
+Not tested: a live `/harness-plan` run entering plan mode, a live `/harness-bug` run, and updating from a pre-1.3 install, whose files are not in git and would all be staged.
+
 1.7.0 (2026-12-09): npx front end (`bin/harness.js`) plus installer `--tool claude|codex` and `--scope project|user`. 34 unittest checks pass (npx CLI install with --yes, preview-only without a terminal, bad options rejected; Codex project layout, user scope installs only portable skills, option validation; package.json version matches VERSION). `npx D:/os/harness` previewed both a Codex project and a Claude user install; `npm pack` includes 59 files. Previewed a Codex project install (48 files, agents skipped) and a user-scope install (harness-grill only). Not tested: `npx github:mgsm20101/harness` from GitHub (needs the push), the interactive prompts in a real terminal, a live Codex session loading `.agents/skills`, and install.sh.
 
 1.6.0 (2026-12-09): change classes, harness-release, version.py, and registry kind `release`. 27 unittest checks pass, including:

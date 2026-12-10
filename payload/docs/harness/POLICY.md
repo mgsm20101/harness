@@ -2,15 +2,22 @@
 
 ## Canonical sources
 `registry.json` owns IDs, lifecycle state, ownership, revision, local paths and traceability edges. Linked Markdown owns narrative requirements, rationale and evidence details. STATUS.md is a dated summary, never a competing status database. If narrative and registry disagree, report the conflict and reconcile against actual evidence; do not quietly choose the more optimistic value.
-Existing specs, plans, ADRs and test records stay in place. Register their repository-relative paths. Templates are examples of fields, not live project facts. Create records only when needed. IDs are globally unique, stable and never reused: FEAT-001, REQ-001, TASK-001, ADR-001, EVD-001, CLOSE-001, SES-001, DOC-001, REL-001. Check the registry before allocating an ID.
+Existing specs, plans, ADRs and test records stay in place. Register their repository-relative paths. Templates are examples of fields, not live project facts. Create records only when needed. IDs are globally unique, stable and never reused: FEAT-001, REQ-001, TASK-001, ADR-001, EVD-001, CLOSE-001, SES-001, DOC-001, REL-001, BUG-001. Check the registry before allocating an ID.
 
 ## Registry v1
 Top-level: `schema_version: 1`, `artifacts: []`.
 Every artifact: `id`, `kind`, `path`, `status`, `owner`, `updated` (ISO date), `links` (array of registered IDs).
-Kinds: feature, requirement, task, adr, evidence, closure, session, document, release.
+Kinds: feature, requirement, task, adr, evidence, closure, session, document, release, bug.
 General artifact states: draft → active → superseded or archived. Archived means retained in place and excluded from active summaries. Superseded records add `superseded_by` pointing to their replacement; preserve rationale and backlinks. ADRs use proposed → accepted/rejected → superseded. Accepted ADR reasoning remains immutable; a new decision supersedes it. Evidence uses recorded; failed results remain evidence, not deleted mistakes.
 Feature states: draft → ready → active → verifying → closed. `blocked` or `cancelled` are explicit alternatives with reason in the feature narrative. Reopening a closed feature returns to active, updates revision and appends a reopen reason; retain prior closure and evidence records. Tasks: todo → active → done, or blocked/cancelled. Requirements: draft → active → satisfied or retired. Closure: draft → accepted/rejected. Sessions: recorded.
-Any record may carry `class` (major, feature, small or chore; see WORKFLOW.md); features should. A release (`REL-NNN`) has `version` (semantic version, never reused), `class`, `revision` and links to the features it ships; its states are draft → released, or withdrawn, and it may be `released` only when every linked feature is closed. Every feature additionally has `revision` (exact commit or documented tree digest, not HEAD/latest). Every evidence has `revision` and `result` (pass/fail/not-run). Every closure has `revision` and `decision` (accepted/rejected). Do not reuse an evidence record for a later revision.
+Any record may carry `class` (major, feature, small or chore; see WORKFLOW.md); features should. A release (`REL-NNN`) has `version` (semantic version, never reused), `class`, `revision` and links to the features it ships; its states are draft → released, or withdrawn, and it may be `released` only when every linked feature is closed. A bug (`BUG-NNN`, procedure harness-bug) has `severity` (critical, high, medium or low).
+- States: open → triaged → fixing → fixed → closed, or wontfix or duplicate.
+- `duplicate` needs `duplicate_of` pointing to another bug.
+- `fixed` and `closed` need an exact `revision`.
+- `closed` needs passing regression evidence at that revision, linked both ways.
+- A release may be `released` only when every linked bug is fixed or closed.
+
+Every feature additionally has `revision` (exact commit or documented tree digest, not HEAD/latest). Every evidence has `revision` and `result` (pass/fail/not-run). Every closure has `revision` and `decision` (accepted/rejected). Do not reuse an evidence record for a later revision.
 
 ## Traceability and closure
 Feature links enumerate its requirements, tasks, relevant ADRs, evidence and closure. Each requirement links to implementing tasks and supporting evidence; each task links to its requirements. Evidence links to the covered requirements and feature. A closure links to its feature and evidence. These are IDs, not freeform labels.

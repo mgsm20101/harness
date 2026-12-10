@@ -15,8 +15,10 @@ STATES = {
     'adr': {'proposed','accepted','rejected','superseded'},
     'evidence': {'recorded'}, 'closure': {'draft','accepted','rejected'},
     'session': {'recorded'}, 'document': {'draft','active','superseded','archived'},
-    'release': {'draft','released','withdrawn'}
+    'release': {'draft','released','withdrawn'},
+    'bug': {'open','triaged','fixing','fixed','closed','wontfix','duplicate'}
 }
+SEVERITIES = {'critical','high','medium','low'}
 CLASSES = {'major','feature','small','chore'}
 SEMVER = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?')
 
@@ -75,7 +77,9 @@ def validate(root):
                 fail(f'{ident}: release needs a semantic version')
             if a.get('class') not in CLASSES:
                 fail(f'{ident}: release needs a change class')
-        if kind in ('feature','evidence','closure','release'):
+        if kind == 'bug' and a.get('severity') not in SEVERITIES:
+            fail(f'{ident}: bug needs severity (critical, high, medium or low)')
+        if kind in ('feature','evidence','closure','release') or (kind == 'bug' and a.get('status') in ('fixed','closed')):
             rev = a.get('revision')
             if not isinstance(rev,str) or not rev.strip() or rev.lower() in ('head','latest','unknown'):
                 fail(f'{ident}: exact revision required')
@@ -91,6 +95,16 @@ def validate(root):
             replacement = a.get('superseded_by')
             if not isinstance(replacement,str) or replacement not in index or replacement == ident:
                 fail(f'{ident}: valid replacement required')
+    for ident,b in index.items():
+        if b['kind'] != 'bug': continue
+        if b['status'] == 'duplicate':
+            original = b.get('duplicate_of')
+            if original not in index or original == ident or index[original]['kind'] != 'bug':
+                fail(f'{ident}: duplicate needs duplicate_of pointing to another bug')
+        if b['status'] == 'closed':
+            regression = [index[x] for x in b['links'] if index[x]['kind'] == 'evidence' and index[x]['result'] == 'pass'
+                          and index[x]['revision'] == b['revision'] and ident in index[x]['links']]
+            if not regression: fail(f'{ident}: closed bug needs passing evidence at its revision linked both ways')
     versions = {}
     for ident,r in index.items():
         if r['kind'] != 'release': continue
@@ -100,6 +114,8 @@ def validate(root):
             for link in r['links']:
                 if index[link]['kind'] == 'feature' and index[link]['status'] != 'closed':
                     fail(f'{ident}: released with unclosed feature {link}')
+                if index[link]['kind'] == 'bug' and index[link]['status'] not in ('fixed','closed'):
+                    fail(f'{ident}: released with unfixed bug {link}')
     if errors: return errors,warnings
     for ident,f in index.items():
         if f['kind'] != 'feature': continue

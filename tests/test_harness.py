@@ -106,7 +106,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([],list(outside.iterdir()))
     def test_skill_frontmatter(self):
         skills=list((BASE/'payload/.claude/skills').glob('*/SKILL.md'))
-        self.assertEqual(17,len(skills))
+        self.assertEqual(18,len(skills))
         for p in skills:
             text=p.read_text(encoding='utf-8'); front=text.split('---',2)[1]
             self.assertTrue(text.startswith('---\n'))
@@ -155,6 +155,50 @@ class HarnessTests(unittest.TestCase):
             text=(BASE/'payload/docs/harness'/name).read_text(encoding='utf-8')
             missing=[s for s in skills if '/'+s not in text]
             self.assertEqual([],missing,f'{name} does not mention {missing}')
+    def test_update_replaces_untouched_keeps_changed(self):
+        from unittest import mock
+        installer.install(BASE/'payload',self.root,True)
+        h=self.root/'docs/harness'
+        old=b'old harness policy\n'
+        (h/'POLICY.md').write_bytes(old)                      # an older, untouched harness version
+        (h/'WORKFLOW.md').write_text('project edits\n',encoding='utf-8')  # changed by the project
+        (h/'registry.json').write_text('{"project":"data"}',encoding='utf-8')
+        (h/'GUIDE.en.md').write_bytes((BASE/'payload/docs/harness/GUIDE.en.md').read_bytes().replace(b'\n',b'\r\n'))  # CRLF copy
+        (self.root/'.claude/skills/harness-bug/SKILL.md').unlink()
+        with self.assertRaises(ValueError) as ctx: installer.install(BASE/'payload',self.root,True)
+        self.assertIn('--update',str(ctx.exception))
+        known={'docs/harness/POLICY.md':{installer.digest(old)}}
+        with mock.patch.object(installer,'load_known',return_value=known):
+            before=snapshot(self.root)
+            installer.install(BASE/'payload',self.root,False,update=True)
+            self.assertEqual(before,snapshot(self.root))       # preview writes nothing
+            installer.install(BASE/'payload',self.root,True,update=True)
+        current=lambda rel:(BASE/'payload'/rel).read_bytes()
+        self.assertEqual(current('docs/harness/POLICY.md'),(h/'POLICY.md').read_bytes())
+        self.assertEqual('project edits\n',(h/'WORKFLOW.md').read_text(encoding='utf-8'))
+        self.assertEqual('{"project":"data"}',(h/'registry.json').read_text(encoding='utf-8'))
+        self.assertIn(b'\r\n',(h/'GUIDE.en.md').read_bytes())  # same content, left alone
+        self.assertTrue((self.root/'.claude/skills/harness-bug/SKILL.md').is_file())
+        staging=next((self.root/'.harness-update').iterdir())
+        self.assertEqual(old,(staging/'backup/docs/harness/POLICY.md').read_bytes())
+        self.assertEqual(current('docs/harness/WORKFLOW.md'),(staging/'new/docs/harness/WORKFLOW.md').read_bytes())
+        self.assertIn('docs/harness/WORKFLOW.md',(staging/'README.md').read_text(encoding='utf-8'))
+        self.assertFalse((staging/'new/docs/harness/registry.json').exists())
+        with mock.patch.object(installer,'load_known',return_value=known):
+            self.assertEqual(0,installer.install(BASE/'payload',self.root,True,update=True))
+        self.assertEqual(1,len(list((self.root/'.harness-update').iterdir())))  # nothing staged twice
+    def test_known_hashes_cover_current_payload(self):
+        known=installer.load_known(BASE/'payload')
+        for p in (BASE/'payload').rglob('*'):
+            if p.is_file() and '__pycache__' not in p.parts:
+                rel=p.relative_to(BASE/'payload').as_posix()
+                self.assertIn(installer.digest(p.read_bytes()),known.get(rel,()),f'{rel}: run python tools/build_known_hashes.py')
+    def test_npx_cli_switches_to_update(self):
+        installer.install(BASE/'payload',self.root,True)
+        result=self.npx_cli('--target',str(self.root),'--yes')
+        self.assertEqual(0,result.returncode,result.stderr)
+        self.assertIn('already installed',result.stdout)
+        self.assertIn('UPDATE',result.stdout)
     def test_codex_project_install(self):
         installer.install(BASE/'payload',self.root,True,'codex','project')
         self.assertTrue((self.root/'.agents/skills/harness-release/SKILL.md').is_file())
@@ -168,6 +212,17 @@ class HarnessTests(unittest.TestCase):
         with self.assertRaises(ValueError): installer.install(BASE/'payload',None,False,'claude','project')
         with self.assertRaises(ValueError): installer.install(BASE/'payload',self.root,False,'cursor','project')
         with self.assertRaises(ValueError): installer.install(BASE/'payload',self.root,False,'claude','global')
+    def test_planning_uses_plan_mode_and_choices(self):
+        skills=BASE/'payload/.claude/skills'
+        plan=(skills/'harness-plan/SKILL.md').read_text(encoding='utf-8')
+        for marker in ('EnterPlanMode','ExitPlanMode','plan-review.md','approval'):
+            self.assertIn(marker,plan)
+        grill=(skills/'harness-grill/SKILL.md').read_text(encoding='utf-8')
+        for marker in ('AskUserQuestion','multiSelect','(Recommended)','numbered options'):
+            self.assertIn(marker,grill)
+        self.assertTrue((BASE/'payload/docs/harness/templates/plan-review.md').is_file())
+        for agent in ('harness-planner','harness-critic'):
+            self.assertIn('content:',(BASE/'payload/.claude/agents'/f'{agent}.md').read_text(encoding='utf-8'))
     def test_portable_skills_exist(self):
         for name in installer.PORTABLE_SKILLS:
             self.assertTrue((BASE/'payload/.claude/skills'/name/'SKILL.md').is_file())
@@ -193,6 +248,34 @@ class HarnessTests(unittest.TestCase):
     def test_valid_release_passes(self):
         self.seed(); self.records.append(self.release()); self.save()
         self.assertEqual([],validator.validate(self.root)[0])
+    def bug(self,**kw):
+        base=dict(id='BUG-001',kind='bug',path='record.md',status='open',owner='Test',updated='2026-12-10',severity='high',links=[])
+        base.update(kw); return base
+    def evidence_for_bug(self,**kw):
+        base=dict(id='EVD-900',kind='evidence',path='record.md',status='recorded',owner='Test',updated='2026-12-10',
+                  revision='fix-123',result='pass',links=['BUG-001'])
+        base.update(kw); return base
+    def test_bug_lifecycle_valid(self):
+        self.seed(); self.records.append(self.bug()); self.save()
+        self.assertEqual([],validator.validate(self.root)[0])
+        shutil.rmtree(self.root)
+        self.seed(); self.records+= [self.bug(status='closed',revision='fix-123',links=['EVD-900']),self.evidence_for_bug()]; self.save()
+        self.assertEqual([],validator.validate(self.root)[0])
+    def test_bug_rules_rejected(self):
+        cases=[([self.bug(severity='urgent')],'severity'),
+               ([self.bug(status='fixed')],'revision'),
+               ([self.bug(status='closed',revision='fix-123')],'passing evidence'),
+               ([self.bug(status='closed',revision='fix-999',links=['EVD-900']),self.evidence_for_bug()],'passing evidence'),
+               ([self.bug(status='closed',revision='fix-123',links=['EVD-900']),self.evidence_for_bug(result='fail')],'passing evidence'),
+               ([self.bug(status='duplicate')],'duplicate_of'),
+               ([self.bug(status='duplicate',duplicate_of='BUG-001')],'duplicate_of')]
+        for extra,expected in cases:
+            self.seed(); self.records+=extra; self.save()
+            errors=validator.validate(self.root)[0]
+            self.assertTrue(any(expected in e for e in errors),(expected,errors))
+            shutil.rmtree(self.root)
+        self.seed(); self.records+=[self.bug(),self.release(links=['FEAT-001','BUG-001'])]; self.save()
+        self.assertTrue(any('unfixed bug' in e for e in validator.validate(self.root)[0]))
     def test_release_rules_rejected(self):
         cases=[dict(version='1.1'),{'class':'huge'},dict(revision='HEAD')]
         for kw in cases:
@@ -214,6 +297,7 @@ class HarnessTests(unittest.TestCase):
         for guide in ('GUIDE.en.md','GUIDE.ar.md'):
             self.assertIn(major_minor,(BASE/'payload/docs/harness'/guide).read_text(encoding='utf-8').splitlines()[1])
         self.assertEqual(version,json.loads((BASE/'package.json').read_text(encoding='utf-8'))['version'])
+        self.assertEqual(version,(BASE/'payload/docs/harness/HARNESS-VERSION').read_text(encoding='utf-8').strip())
     def npx_cli(self,*args):
         if not shutil.which('node'): self.skipTest('node not installed')
         return subprocess.run(['node',str(BASE/'bin/harness.js'),*args],capture_output=True,text=True,stdin=subprocess.DEVNULL,timeout=120)

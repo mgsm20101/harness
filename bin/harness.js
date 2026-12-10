@@ -5,6 +5,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 const os = require('os');
+const fs = require('fs');
 const readline = require('readline');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -21,7 +22,7 @@ function fail(message, code = 1) {
 }
 
 function parseArgs(argv) {
-  const opts = { tool: null, scope: null, target: null, yes: false, dryRun: false };
+  const opts = { tool: null, scope: null, target: null, yes: false, dryRun: false, update: false };
   const takeValue = (i, name) => {
     if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) fail(`${name} needs a value`, 2);
     return argv[i + 1];
@@ -34,10 +35,13 @@ function parseArgs(argv) {
     else if (arg === '--target') opts.target = takeValue(i++, arg);
     else if (arg === '--yes' || arg === '-y') opts.yes = true;
     else if (arg === '--dry-run') opts.dryRun = true;
+    else if (arg === '--update' || arg === 'update') opts.update = true;
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: harness [--tool claude|codex] [--scope project|user] [--target DIR] [--yes] [--dry-run]\n' +
+      console.log('Usage: harness [--tool claude|codex] [--scope project|user] [--target DIR] [--update] [--yes] [--dry-run]\n' +
         '  project: the full harness into the target folder (default: current folder)\n' +
         '  user:    portable skills into ~/.claude/skills (claude) or ~/.agents/skills (codex)\n' +
+        '  update:  chosen automatically when the harness is already there; untouched files are replaced\n' +
+        '           (backed up), files you changed are kept and the new version is staged in .harness-update/\n' +
         'Without options it asks. --dry-run only previews. --yes installs without asking.');
       process.exit(0);
     } else fail(`unknown argument: ${arg}`, 2);
@@ -98,9 +102,18 @@ async function main() {
     }
     if (opts.scope === 'project') opts.target = path.resolve(opts.target || process.cwd());
 
+    const marker = opts.scope === 'project'
+      ? path.join(opts.target, 'docs', 'harness', 'POLICY.md')
+      : path.join(opts.target || path.join(os.homedir(), HOMES[opts.tool]), 'skills', 'harness-grill', 'SKILL.md');
+    if (!opts.update && fs.existsSync(marker)) {
+      opts.update = true;
+      console.log('The harness is already installed here: updating it.');
+    }
+
     const python = findPython();
     const base = [INSTALLER, '--tool', opts.tool, '--scope', opts.scope];
     if (opts.target) base.push('--target', opts.target);
+    if (opts.update) base.push('--update');
 
     if (run(python, base) !== 0) process.exit(1);  // preview, writes nothing
     if (opts.dryRun) return;
@@ -114,7 +127,8 @@ async function main() {
       console.log(`Next: restart ${APP[opts.tool]} so it loads the new skills.`);
     } else {
       run(python, [path.join(opts.target, 'tools', 'harness', 'validate.py'), '--root', opts.target]);
-      console.log(`Next: merge docs/harness/CLAUDE.fragment.md into the project ${INSTRUCTIONS[opts.tool]}, then restart ${APP[opts.tool]}.`);
+      const what = opts.update ? 'Check docs/harness/CLAUDE.fragment.md for changes and update' : 'Merge docs/harness/CLAUDE.fragment.md into';
+      console.log(`Next: ${what} the project ${INSTRUCTIONS[opts.tool]}, merge any files staged in .harness-update/, then restart ${APP[opts.tool]}.`);
     }
   } finally {
     if (rl) rl.close();

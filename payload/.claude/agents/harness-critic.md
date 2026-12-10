@@ -31,4 +31,6 @@ next_action: <one exact action for the orchestrator>
 END-HARNESS-RESULT
 ```
 
+Plan mode: if writing is refused (the session is in plan or read-only mode), set `result_file: none` and add a `content:` field after `next_action` with the full SWOT and issue table.
+
 If you cannot finish, still write the result file and return the block with status blocked or failed. Never return without the block.

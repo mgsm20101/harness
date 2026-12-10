@@ -1,7 +1,15 @@
-"""Additive installer. No deletion, replacement, shell or network calls."""
+"""Harness installer. Install is additive and aborts on any differing file.
+--update replaces only files that match a known harness version, keeps changed files and stages
+their new version under .harness-update/, and backs up every replaced file. No deletion, shell or network calls."""
 from pathlib import Path
+from datetime import datetime
 import argparse
+import hashlib
+import json
 import sys
+
+# Project data shipped as a starter: created once, never replaced by an update.
+PROJECT_DATA = {'docs/harness/registry.json', 'docs/harness/STATUS.md'}
 
 def safe_path(root, relative):
     p = root / relative
@@ -42,7 +50,29 @@ def destination(relative, tool, scope):
         return Path(SKILLS_DIR[tool], *parts[2:])
     return relative
 
-def install(source, target=None, apply=False, tool='claude', scope='project'):
+def digest(data):
+    """Line-ending independent hash; must match tools/build_known_hashes.py."""
+    return hashlib.sha256(data.replace(b'\r\n', b'\n')).hexdigest()
+
+def load_known(source):
+    path = Path(source).parent / 'tools' / 'known_hashes.json'
+    if not path.is_file():
+        return {}
+    return {k: set(v) for k, v in json.loads(path.read_text(encoding='utf-8')).items()}
+
+def read_version(path):
+    return path.read_text(encoding='utf-8').strip() if path.is_file() else None
+
+def already_staged(target, dest, src):
+    """True when an earlier update already staged this exact new version, so it is not staged twice."""
+    updates = target / '.harness-update'
+    if not updates.is_dir():
+        return False
+    rel = dest.relative_to(target)
+    data = digest(src.read_bytes())
+    return any((d / 'new' / rel).is_file() and digest((d / 'new' / rel).read_bytes()) == data for d in updates.iterdir())
+
+def install(source, target=None, apply=False, tool='claude', scope='project', update=False):
     if tool not in TOOLS:
         raise ValueError(f'Unknown tool: {tool} (use {", ".join(TOOLS)})')
     if scope not in SCOPES:
@@ -53,7 +83,8 @@ def install(source, target=None, apply=False, tool='claude', scope='project'):
     safe_path(target, Path('.'))
     if target.exists() and not target.is_dir():
         raise ValueError('Target is not a directory')
-    pending, skipped = [], set()
+    known = load_known(source) if update else {}
+    pending, replace, stage, kept, skipped = [], [], [], [], set()
     for src in sorted(source.rglob('*')):
         if '__pycache__' in src.parts or src.suffix == '.pyc':
             continue
@@ -70,33 +101,75 @@ def install(source, target=None, apply=False, tool='claude', scope='project'):
         for parent in dest.parents:
             if parent.exists() and not parent.is_dir():
                 raise ValueError(f'Parent is not a directory: {parent}')
-        if dest.exists():
-            if not dest.is_file() or dest.read_bytes() != src.read_bytes():
-                raise ValueError(f'Conflict; no files installed: {dest}')
-        else:
+        if not dest.exists():
             pending.append((src, dest))
-    print(f'{"APPLY" if apply else "PREVIEW"} ({tool}, {scope}) into {target}: {len(pending)} new files; existing identical files skipped')
+            continue
+        if not dest.is_file():
+            raise ValueError(f'Conflict; not a file: {dest}')
+        current = dest.read_bytes()
+        if digest(current) == digest(src.read_bytes()):
+            continue
+        if not update:
+            raise ValueError(f'Conflict; no files installed: {dest} (an existing install? rerun with --update)')
+        if original.as_posix() in PROJECT_DATA:
+            kept.append(dest)  # project data, never replaced
+        elif digest(current) in known.get(original.as_posix(), ()):
+            replace.append((src, dest))  # an untouched older harness version
+        elif not already_staged(target, dest, src):
+            stage.append((src, dest))  # changed by the project: keep it, stage the new version
+    mode = 'UPDATE' if update else 'INSTALL'
+    print(f'{"APPLY" if apply else "PREVIEW"} {mode} ({tool}, {scope}) into {target}: '
+          f'{len(pending)} new, {len(replace)} updated, {len(stage)} kept with new version staged; identical files skipped')
+    if update:
+        old = read_version(target / 'docs/harness/HARNESS-VERSION')
+        new = read_version(source / 'docs/harness/HARNESS-VERSION')
+        print(f'Version: {old or "older than 1.8.0 (no HARNESS-VERSION)"} -> {new or "unknown"}')
     if skipped:
         reason = 'needs the project files' if scope == 'user' else f'not supported by {tool}'
         print(f'Not installed ({reason}): ' + ', '.join(sorted('/'.join(p) for p in skipped)))
+    for label, items in (('new', pending), ('update', replace), ('staged', stage)):
+        for _, dest in items:
+            print(f'  {label}: {dest}')
+    for dest in kept:
+        print(f'  kept (project data): {dest}')
+    if not apply:
+        return len(pending) + len(replace)
+    staging = None
+    if replace or stage:
+        stamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+        staging = safe_path(target, Path('.harness-update', stamp))
+    def write(dest, data, exclusive):
+        safe_path(target, dest.relative_to(target))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open('xb' if exclusive else 'wb') as handle:
+            handle.write(data)
     for src, dest in pending:
-        print(dest)
-        if apply:
-            safe_path(target, dest.relative_to(target))
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            with dest.open('xb') as handle:
-                handle.write(src.read_bytes())
-    return len(pending)
+        write(dest, src.read_bytes(), True)
+    for src, dest in replace:
+        write(staging / 'backup' / dest.relative_to(target), dest.read_bytes(), True)
+        write(dest, src.read_bytes(), False)
+    for src, dest in stage:
+        write(staging / 'new' / dest.relative_to(target), src.read_bytes(), True)
+    if staging:
+        lines = ['# Harness update', '', f'Backups of replaced files: `backup/`.']
+        if stage:
+            lines += ['', 'These files were changed in this project, so they were kept. The new harness version of each is in `new/`.',
+                      'Merge each one by hand, or ask Claude: "merge the harness update in ' + staging.relative_to(target).as_posix() + '".', '']
+            lines += [f'- {dest.relative_to(target).as_posix()}' for _, dest in stage]
+        write(staging / 'README.md', ('\n'.join(lines) + '\n').encode('utf-8'), True)
+        print(f'Backups and staged files: {staging}')
+    return len(pending) + len(replace)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--target', help='project folder; for --scope user defaults to ~/.claude or ~/.agents')
     parser.add_argument('--tool', choices=TOOLS, default='claude')
     parser.add_argument('--scope', choices=SCOPES, default='project')
+    parser.add_argument('--update', action='store_true', help='update an existing install (see module doc)')
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args()
     try:
-        install(Path(__file__).resolve().parents[1] / 'payload', args.target, args.apply, args.tool, args.scope)
+        install(Path(__file__).resolve().parents[1] / 'payload', args.target, args.apply, args.tool, args.scope, args.update)
     except (OSError, ValueError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
         sys.exit(1)
