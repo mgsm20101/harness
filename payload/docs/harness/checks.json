@@ -1,4 +1,8 @@
 {
-  "about": "Project checks run by tools/harness/check.py. /harness-understand fills this from the commands it observes; review before use. Each command runs without a shell. on: stop (Claude Code Stop hook) and/or manual.",
-  "checks": []
+  "about": "Project checks run by tools/harness/check.py. /harness-understand fills this from the commands it observes; review before use. Each command runs without a shell. on: stop (Claude Code Stop hook) and/or manual. guard.exempt: globs the fact gate in tools/harness/hooks.py skips; [\"**\"] turns the gate off.",
+  "checks": [],
+  "guard": {
+    "exempt": ["**/test/**", "**/tests/**", "**/__tests__/**", "**/*.test.*", "**/*_test.*", "**/test_*.py",
+               "**/__snapshots__/**", "**/generated/**", "**/dist/**", "**/build/**"]
+  }
 }

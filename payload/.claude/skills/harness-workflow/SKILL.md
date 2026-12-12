@@ -22,15 +22,17 @@ Bundled subagents in `.claude/agents/`:
 If a subagent is not available in this session (not listed, or the Agent tool is missing), do that stage yourself by following the named SKILL.md, and record `mode: inline` for the stage. Do not stop the workflow for that reason.
 
 ## Run
-1. Start: follow harness-start. Read the rows of `docs/harness/LESSONS.md` whose scope matches the request, and treat each rule as a requirement. Establish scope, current revision, working-tree state and the next incomplete stage. Create or reopen the run record from `docs/harness/templates/workflow-run.md` at `docs/harness/runs/<RUN-ID>/run.md` (RUN-ID = the DOC ID) and register it as a document.
+1. Start: follow harness-start. Read the rows of `docs/harness/LESSONS.md` whose scope matches the request: each `rule` is a requirement, each `hint` is advice. Establish scope, current revision, working-tree state and the next incomplete stage. Create or reopen the run record from `docs/harness/templates/workflow-run.md` at `docs/harness/runs/<RUN-ID>/run.md` (RUN-ID = the DOC ID) and register it as a document.
 2. Classify: decide the change class (`major`, `feature`, `small`, `chore`) from the request and the code it touches, using the table in WORKFLOW.md. Tell the user the class and its reason in one line. Record it in the run record. The class sets grill depth, refine rounds, review depth and the version bump.
 3. Grill, plan and refine in plan mode (harness-plan → Plan mode). Show the final plan with the plan-review layout, and write nothing until the user approves. First interview the user with harness-grill (you, the main session, ask; subagents never do), then run the loop in `.claude/skills/harness-refine/SKILL.md` (plan → SWOT → revise) until it converges, reaches its round limit or the user accepts. For a bug, first make sure it is registered with harness-bug, then begin with the diagnosis procedure in harness-implement, then refine the fix plan the same way.
 4. Implement: only when the user's request authorizes code changes. Delegate one task at a time to harness-implementer.
    - The same failure gets at most 3 fix attempts (harness-implement → "Three attempts, then stop"). Then mark the task `blocked`, report to the user, and suggest `/harness-learn`.
-5. Review: delegate to harness-reviewer. On `changes-required`, send the findings back to harness-implementer, then review again. After at most 3 review rounds on the same finding, escalate to the user.
+5. Review: delegate to harness-reviewer. On `changes-required`, send the findings back to harness-implementer, then review again. After at most 3 review rounds on the same finding, escalate to the user. For `major`, once the review is `ready`, run one confirmation review with a second, fresh harness-reviewer (reviewer B, findings prefixed `B-`); a critical or high B finding goes back to implementation.
 6. Verify and close yourself with harness-evidence and harness-close.
 7. Release: when the user wants to ship, or the project releases per feature, run harness-release. It bumps the version by class, writes the CHANGELOG and asks before any tag. Otherwise the closed feature waits for the next release.
 8. Hand over with harness-handover. If a bug was fixed, a check failed three times, or review found a repeated mistake, suggest `/harness-learn`.
+
+Context: at stage boundaries (after the plan is approved, and before review) suggest `/compact` to the user. The PreCompact hook saves a checkpoint and the SessionStart hook brings back the run and its next stage afterwards. Code edits go through the fact gate (`tools/harness/hooks.py`): give the 4 facts it asks for, for the whole file set, then retry.
 
 A plan-only request stops after step 3.
 

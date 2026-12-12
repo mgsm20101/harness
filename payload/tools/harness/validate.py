@@ -1,4 +1,7 @@
-"""Read-only validation of the registry, LESSONS.md and checks.json. Does not execute project commands."""
+"""Read-only validation of the registry, LESSONS.md and checks.json.
+
+--audit checks the harness setup and settings security across project, local and user settings.
+It never executes project commands, writes files or prints secret values."""
 from pathlib import Path, PurePosixPath
 from datetime import date
 import argparse
@@ -146,6 +149,8 @@ def validate(root):
     return errors,warnings
 
 LESSON_COLUMNS = ['ID','Date','What went wrong','Rule','Scope','Enforced by','Source']
+LESSON_COLUMNS_V2 = LESSON_COLUMNS + ['Status','Seen']
+LESSON_STATUS = {'hint','rule','superseded'}
 ENFORCEMENT = re.compile(r'^(none|check|validator|policy)\b')
 
 def check_lessons(root):
@@ -156,17 +161,23 @@ def check_lessons(root):
     rows = [l.strip() for l in path.read_text(encoding='utf-8').splitlines() if l.strip().startswith('|')]
     if not rows: return []
     split = lambda line: [c.strip().replace('\\|','|') for c in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
-    if split(rows[0]) != LESSON_COLUMNS:
-        return [f'LESSONS.md: header must be {" | ".join(LESSON_COLUMNS)}']
+    columns = split(rows[0])
+    if columns not in (LESSON_COLUMNS, LESSON_COLUMNS_V2):
+        return [f'LESSONS.md: header must be {" | ".join(LESSON_COLUMNS_V2)} (or the older form without Status and Seen)']
     for line in rows[2:]:
         cells = split(line)
-        if len(cells) != len(LESSON_COLUMNS) or not all(cells):
-            problems.append(f'LESSONS.md: row needs all {len(LESSON_COLUMNS)} columns: {line[:60]}'); continue
+        if len(cells) != len(columns) or not all(cells):
+            mixed = len(columns) == len(LESSON_COLUMNS_V2) and len(cells) == len(LESSON_COLUMNS)
+            problems.append(f'LESSONS.md: row needs all {len(columns)} columns'
+                            + (' (mixed table: fill Status and Seen in every row)' if mixed else '') + f': {line[:60]}'); continue
         ident = cells[0]
         if not re.fullmatch(r'L-\d{3,}', ident): problems.append(f'LESSONS.md: bad ID {ident}')
         elif ident in seen: problems.append(f'LESSONS.md: duplicate {ident}')
         seen.add(ident)
         if not ENFORCEMENT.match(cells[5]): problems.append(f'{ident}: Enforced by must start with none, check, validator or policy')
+        if len(cells) == len(LESSON_COLUMNS_V2):
+            if cells[7] not in LESSON_STATUS: problems.append(f'{ident}: Status must be hint, rule or superseded')
+            if not re.fullmatch(r'[1-9]\d*', cells[8]): problems.append(f'{ident}: Seen must be a whole number of at least 1')
     return problems
 
 def check_checks(root):
@@ -179,6 +190,10 @@ def check_checks(root):
     checks = data.get('checks') if isinstance(data,dict) else None
     if not isinstance(checks,list): return ['checks.json: "checks" must be a list']
     problems = []
+    guard = data.get('guard', {})
+    exempt = guard.get('exempt', []) if isinstance(guard,dict) else None
+    if not isinstance(exempt,list) or not all(isinstance(g,str) and g for g in exempt):
+        problems.append('checks.json: guard.exempt must be a list of glob strings')
     for i,c in enumerate(checks):
         if not isinstance(c,dict) or not c.get('name') or not c.get('command'):
             problems.append(f'checks.json: check {i} needs name and command'); continue
@@ -186,10 +201,102 @@ def check_checks(root):
             problems.append(f'checks.json: {c["name"]}: on must be stop and/or manual')
     return problems
 
+SECRET_PATTERNS = {
+    'private key': re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),
+    'AWS access key': re.compile(r'AKIA[0-9A-Z]{16}'),
+    'GitHub token': re.compile(r'gh[pousr]_[A-Za-z0-9]{30,}'),
+    'Anthropic key': re.compile(r'sk-ant-[A-Za-z0-9_-]{20,}'),
+    'OpenAI-style key': re.compile(r'sk-[A-Za-z0-9]{32,}'),
+    'Slack token': re.compile(r'xox[abprs]-[A-Za-z0-9-]{10,}'),
+    'assigned secret': re.compile(r'(?i)(api[_-]?key|secret|token|password)["\']?\s*[:=]\s*["\'][^"\'\s]{12,}["\']'),
+}
+HARNESS_HOOKS = {'Stop': ['check.py'], 'PreToolUse': ['hooks.py', 'guard'],
+                 'SessionStart': ['hooks.py', 'session-start'], 'PreCompact': ['hooks.py', 'precompact']}
+
+def hook_commands(settings):
+    """(event, command line) for every command hook in one settings object."""
+    hooks = settings.get('hooks') if isinstance(settings,dict) else None
+    for event, entries in (hooks.items() if isinstance(hooks,dict) else []):
+        for entry in entries if isinstance(entries,list) else []:
+            for h in ((entry.get('hooks') or []) if isinstance(entry,dict) else []):
+                if isinstance(h,dict) and h.get('type') == 'command':
+                    yield event, ' '.join(str(x) for x in [h.get('command','')] + list(h.get('args') or [])).replace('\\','/')
+
+def audit(root, home=None):
+    """Read-only: harness presence, config security, other hooks and the top 3 actions. Never prints secret values."""
+    root = Path(root).resolve(); home = Path(home) if home else Path.home()
+    scopes = {'.claude/settings.json': root/'.claude/settings.json',
+              '.claude/settings.local.json': root/'.claude/settings.local.json',
+              '~/.claude/settings.json': home/'.claude/settings.json'}
+    settings = {}
+    for name, path in scopes.items():
+        try: data = json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError: continue
+        except (OSError,ValueError): print(f'WARN: cannot read {name}', file=sys.stderr); continue
+        if isinstance(data,dict): settings[name] = data
+    perms = lambda s: s.get('permissions') if isinstance(s.get('permissions'),dict) else {}
+    rules = lambda kind: [r for s in settings.values() for r in (perms(s).get(kind) or []) if isinstance(r,str)]
+    commands = [(scope, event, line) for scope, s in settings.items() for event, line in hook_commands(s)]
+    presence = [{'check': f'{event} hook ({" ".join(words)})',
+                 'ok': any(e == event and all(w in line for w in words) for _, e, line in commands)}
+                for event, words in HARNESS_HOOKS.items()]
+    try: checks = json.loads((root/'docs/harness/checks.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError): checks = {}
+    stop = [c for c in (checks.get('checks') or [] if isinstance(checks,dict) else [])
+            if isinstance(c,dict) and 'stop' in c.get('on',['stop','manual'])]
+    try: registry = json.loads((root/'docs/harness/registry.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError): registry = {}
+    records = registry.get('artifacts') if isinstance(registry,dict) else None
+    presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop)},
+                 {'check': 'deny rule for git --no-verify', 'ok': any('--no-verify' in r for r in rules('deny'))},
+                 {'check': 'ask rule for tools/harness/**', 'ok': any('tools/harness/**' in r for r in rules('ask'))},
+                 {'check': 'a session record exists', 'ok': any(isinstance(a,dict) and a.get('kind') == 'session'
+                                                                for a in records or [])}]
+    security = []
+    for scope, s in settings.items():
+        mode = perms(s).get('defaultMode')
+        if mode in ('bypassPermissions','dontAsk'):
+            security.append(f'{scope}: defaultMode is {mode}, so ask rules and prompts are skipped')
+        for rule in perms(s).get('allow') or []:
+            if rule in ('Bash','Bash(*)'): security.append(f'{scope}: allow has {rule}, so every shell command runs unasked')
+        env = s.get('env') if isinstance(s.get('env'),dict) else {}
+        if scope == '.claude/settings.json' and str(env.get('HARNESS_HOOKS','')).lower() == 'off':
+            security.append(f'{scope}: HARNESS_HOOKS=off is committed for the whole team; use settings.local.json')
+    for name, path in [('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md'), *scopes.items()]:
+        try: lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+        except OSError: continue
+        for number, line in enumerate(lines, 1):
+            label = next((label for label, rx in SECRET_PATTERNS.items() if rx.search(line)), None)
+            if label: security.append(f'{name}:{number}: looks like a secret ({label}); move it out of this file')
+    other = sorted({f'{scope} {event}: {(line.split() or ["?"])[0]}' for scope, event, line in commands
+                    if 'tools/harness/' not in line})
+    actions = [f'Fix {m}' for m in security] + [f'Add the {p["check"]} (/harness-start merges settings.harness.json)'
+                                                for p in presence if not p['ok']]
+    return {'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
+
+def print_audit(report):
+    for p in report['presence']: print(('OK   ' if p['ok'] else 'MISS ') + p['check'])
+    for m in report['security']: print('SECURITY ' + m)
+    for m in report['other_hooks']: print('INFO other hook (not the harness): ' + m)
+    if report['actions']: print('Top actions:\n' + '\n'.join(f'{i}. {a}' for i, a in enumerate(report['actions'], 1)))
+
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root',default='.')
+    parser.add_argument('--audit',action='store_true',help='harness setup audit; exit 1 only for a config-security finding')
+    parser.add_argument('--home',help='folder whose .claude/settings.json is the user scope (default: your home folder)')
+    parser.add_argument('--json',action='store_true',help='with --audit: print the report as JSON')
     args=parser.parse_args()
+    for stream in (sys.stdout, sys.stderr):
+        try: stream.reconfigure(encoding='utf-8')
+        except (AttributeError, ValueError): pass
+    if args.audit:
+        try: report = audit(args.root, args.home)
+        except (OSError,ValueError,TypeError) as exc:
+            print(f'ERROR: audit failed: {exc}',file=sys.stderr); sys.exit(1)
+        if args.json: print(json.dumps(report, indent=2, ensure_ascii=False))
+        else: print_audit(report)
+        sys.exit(1 if report['security'] else 0)
     try:
         errors,warnings=validate(args.root)
         for message in warnings: print('WARN:',message)

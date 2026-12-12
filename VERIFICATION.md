@@ -1,4 +1,20 @@
 # Verification
+1.10.0 (2026-12-12): general mechanisms adopted from affaan-m/ECC (fact gate, git-bypass block, protected configs, session memory, lesson status, second critic, audit). 59 unittest checks pass, including:
+- hooks.py fact gate:
+  - one block per file set taken from git status; the retry on any file of the set clears it; a new file is blocked alone; another session starts again;
+  - an unrelated edit replaces the pending set;
+  - docs, docs/harness, exempt tests, dist and outside paths pass; migrations stay gated; Windows keys ignore case;
+  - no git: the target only; new-file wording for Write; NotebookEdit; subagent wording; `_nosession`;
+  - a project in a subfolder of its repo, an Arabic file name, and a 15-file cap with only listed files recorded;
+  - `HARNESS_HOOKS=off`, `exempt: ["**"]` (git check still on), a corrupt state, a held lock (fail open) and an unexpected error (exit 0).
+- hooks.py git check: 8 blocked forms (`--no-verify` and prefixes, `-n` in a cluster, `core.hooksPath` via `-c`, after `&&` and a newline) and 8 allowed forms (`-mn`, `-uno`, `--no-verbose`, `push -n`, quoted `;`); an unbalanced quote exits 0.
+- ack: recorded through the Bash hook for one session only; folders, globs and outside paths rejected; backslash paths kept; `py`/`python3` recognised, `echo` ignored; two concurrent acks both survive the lock.
+- session-start: latest session by date then ID, Arabic text as UTF-8 JSON without PYTHONIOENCODING, open run, failing checks, only matching `rule` lessons, under 2,000 characters; precompact checkpoint shown only to the same session.
+- validate.py: Status and Seen, a mixed table, `guard.exempt` type; `--audit` with a temp `--home`: presence, other hooks, secrets reported by file:line without their value, `Bash(*)`, bypass mode, `HARNESS_HOOKS=off` flagged only in the shared settings; exit 1 only on a security finding.
+- check.py ignores the `guard` key; settings.harness.json has the 4 new hook entries, timeouts and rules.
+
+Not tested: a live Claude Code session running these hooks from merged settings (the `args` form, the anchoring of the `Edit(/...)` ask rules under default and acceptEdits, whether PreToolUse sees a command before another hook rewrites it, and SessionStart injection). This is the release gate in the plan and still has to be run.
+
 1.9.0 (2026-12-10): checks, permissions template, lessons learned, attempt limit and evals. 45 unittest checks pass, including:
 - check.py:
   - a missing config gives exit 1; a pass and a failure give exit 2 with the failure tail; a timeout;

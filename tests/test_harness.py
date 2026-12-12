@@ -7,6 +7,7 @@ import hashlib
 import shutil
 import subprocess
 import sys
+import os
 
 BASE=Path(__file__).resolve().parents[1]
 def module(name,path):
@@ -335,9 +336,11 @@ class HarnessTests(unittest.TestCase):
         self.checks(self.py_check('ok','print(1)',on=['stop']))
         self.assertEqual(0,self.check_cli('--hook',stdin='{}').returncode)
         self.assertEqual(0,json.loads((self.root/'.harness/check-state.json').read_text(encoding='utf-8'))['failures'])
-    def lessons(self,*rows):
+    def lessons(self,*rows,old=True):
         p=self.root/'docs/harness/LESSONS.md'; p.parent.mkdir(parents=True,exist_ok=True)
         head=(BASE/'payload/docs/harness/LESSONS.md').read_text(encoding='utf-8')
+        if old:  # the 1.9 header without Status and Seen
+            head=head.replace(' Status | Seen |','').replace('|---|---|---|---|---|---|---|---|---|','|---|---|---|---|---|---|---|')
         p.write_text(head+''.join(r+'\n' for r in rows),encoding='utf-8')
     def test_lessons_and_checks_validated(self):
         self.seed()
@@ -351,6 +354,17 @@ class HarnessTests(unittest.TestCase):
         self.assertTrue(any('needs name and command' in e for e in validator.validate(self.root)[0]))
         self.checks(self.py_check('x','',on=['always']))
         self.assertTrue(any('stop and/or manual' in e for e in validator.validate(self.root)[0]))
+        self.checks(); p=self.root/'docs/harness/checks.json'
+        p.write_text(json.dumps({'checks':[],'guard':{'exempt':'tests/**'}}),encoding='utf-8')
+        self.assertTrue(any('guard.exempt' in e for e in validator.validate(self.root)[0]))
+    def test_lessons_status_and_seen(self):
+        self.seed()
+        self.lessons('| L-001 | 2026-12-12 | w | r | src/** | check | BUG-001 | rule | 2 |',
+                     '| L-002 | 2026-12-12 | w | r | all | none | session | hint | 1 |',old=False)
+        self.assertEqual([],validator.validate(self.root)[0])
+        self.lessons('| L-001 | d | w | r | s | check | x | maybe | 0 |','| L-002 | d | w | r | s | check | x |',old=False)
+        errors=' '.join(validator.validate(self.root)[0])
+        for text in ('Status must be','Seen must be','mixed table'): self.assertIn(text,errors)
     def test_starter_files_are_valid(self):
         installer.install(BASE/'payload',self.root,True)
         self.assertEqual([],validator.validate(self.root)[0])
@@ -359,6 +373,13 @@ class HarnessTests(unittest.TestCase):
         self.assertIn('Bash(git push --force *)',settings['permissions']['deny'])
         hook=settings['hooks']['Stop'][0]['hooks'][0]
         self.assertEqual('command',hook['type']); self.assertIn('--hook',hook['args'])
+        hooks=settings['hooks']
+        self.assertEqual(['Edit|Write|MultiEdit|NotebookEdit','Bash|PowerShell'],[e['matcher'] for e in hooks['PreToolUse']])
+        for event,word,timeout in (('PreToolUse','guard',10),('SessionStart','session-start',15),('PreCompact','precompact',15)):
+            for entry in hooks[event]:
+                h=entry['hooks'][0]; self.assertEqual(word,h['args'][1]); self.assertEqual(timeout,h['timeout'])
+        self.assertIn('Edit(/tools/harness/**)',settings['permissions']['ask'])
+        self.assertIn('Bash(git commit *--no-verify*)',settings['permissions']['deny'])
         self.assertTrue({'docs/harness/LESSONS.md','docs/harness/checks.json'}<=installer.PROJECT_DATA)
     def test_evals_summary(self):
         folder=self.root/'docs/harness/evals'; folder.mkdir(parents=True)
@@ -390,5 +411,207 @@ class HarnessTests(unittest.TestCase):
         for p in BASE.rglob('*'):
             if p.is_file() and '.git' not in p.parts and '__pycache__' not in p.parts:
                 self.assertNotIn(b'\r\n',p.read_bytes(),f'CRLF in {p.relative_to(BASE)}')
+
+HOOKS=BASE/'payload/tools/harness/hooks.py'
+hooks=module('hooks',HOOKS)
+
+class HookTests(unittest.TestCase):
+    """tools/harness/hooks.py and validate.py --audit."""
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name).resolve()/'proj'; self.root.mkdir()
+    def env(self,**extra):
+        env={k:v for k,v in os.environ.items() if k not in ('PYTHONIOENCODING','HARNESS_HOOKS','CLAUDE_PROJECT_DIR')}
+        env['CLAUDE_PROJECT_DIR']=str(self.root); env.update(extra); return env
+    def run_hook(self,command,event,**env):
+        return subprocess.run([sys.executable,str(HOOKS),command],input=json.dumps(event,ensure_ascii=False).encode('utf-8'),
+                              capture_output=True,env=self.env(**env),timeout=60)
+    def edit(self,path,sid='s1',tool='Edit',**env):
+        return self.run_hook('guard',{'session_id':sid,'tool_name':tool,'tool_input':{'file_path':str(self.root/path)}},**env)
+    def bash(self,command,sid='s1',**env):
+        return self.run_hook('guard',{'session_id':sid,'tool_name':'Bash','tool_input':{'command':command}},**env)
+    def write(self,path,text='x = 1\n'):
+        p=self.root/path; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(text,encoding='utf-8')
+    def git_init(self,where=None):
+        if not shutil.which('git'): self.skipTest('git not installed')
+        subprocess.run(['git','init','-q',str(where or self.root)],check=True)
+    def err(self,result): return result.stderr.decode('utf-8')
+
+    def test_gate_blocks_once_per_file_set(self):
+        self.git_init()
+        for name in ('src/a.py','src/b.py','src/c.py'): self.write(name)
+        first=self.edit('src/a.py')
+        self.assertEqual(2,first.returncode)
+        message=self.err(first)
+        for name in ('src/a.py','src/b.py','src/c.py'): self.assertIn(name,message)
+        self.assertIn('hooks.py ack',message)
+        self.assertLessEqual(len(message.splitlines()),8+3)
+        self.assertEqual(0,self.edit('src/b.py').returncode)  # any file of the pending set is the retry
+        self.assertEqual(0,self.edit('src/a.py').returncode)
+        self.assertEqual(0,self.edit('src/c.py').returncode)
+        self.write('src/d.py')
+        second=self.edit('src/d.py')
+        self.assertEqual(2,second.returncode)
+        self.assertNotIn('src/a.py',self.err(second)); self.assertNotIn('hooks.py ack',self.err(second))
+        self.assertEqual(2,self.edit('src/a.py',sid='s2').returncode)  # another session starts again
+    def test_gate_pending_set_replaced_by_unrelated_edit(self):
+        self.git_init(); self.write('src/a.py'); self.write('src/b.py')
+        self.assertEqual(2,self.edit('src/a.py').returncode)
+        self.write('lib/z.py')
+        z=self.edit('lib/z.py'); self.assertEqual(2,z.returncode)
+        self.assertIn('lib/z.py',self.err(z))
+        self.assertEqual(0,self.edit('src/b.py').returncode)  # b was listed again in z's set
+    def test_gate_skips_and_keys(self):
+        self.write('tests/helpers.py'); self.write('src/tests/x.py')
+        for path in ('README.md','docs/harness/x.py','tests/helpers.py','src/tests/x.py','src/a.test.ts','dist/app.js'):
+            self.assertEqual(0,self.edit(path).returncode,path)
+        outside=self.run_hook('guard',{'session_id':'s1','tool_name':'Edit','tool_input':{'file_path':str(Path(self.temp.name)/'other.py')}})
+        self.assertEqual(0,outside.returncode)
+        self.assertEqual(2,self.edit('db/migrations/001.sql').returncode)  # migrations stay gated
+        self.assertEqual(0,self.edit('db/migrations/001.sql').returncode)
+        if os.name=='nt':
+            self.assertEqual(hooks.file_key(self.root,str(self.root/'Src/A.py')),hooks.file_key(self.root,str(self.root).lower()+'/src/a.py'))
+        self.assertEqual('src/a.py',hooks.file_key(self.root,'src/a.py'))
+        self.assertIsNone(hooks.file_key(self.root,'../x.py'))
+    def test_gate_without_git_and_payload_variants(self):
+        self.write('src/b.py')
+        r=self.edit('src/a.py',tool='Write'); self.assertEqual(2,r.returncode)
+        self.assertIn('who will call it',self.err(r)); self.assertNotIn('src/b.py',self.err(r))  # no git: the target only
+        r=self.edit('src/b.py',tool='Write'); self.assertIn('who imports or uses it',self.err(r))
+        nb=self.run_hook('guard',{'session_id':'s1','tool_name':'NotebookEdit','tool_input':{'notebook_path':str(self.root/'n.ipynb')}})
+        self.assertEqual(2,nb.returncode)
+        sub=self.run_hook('guard',{'tool_name':'MultiEdit','agent_id':'x','tool_input':{'file_path':str(self.root/'m.py')}})
+        self.assertEqual(2,sub.returncode); self.assertIn('your delegated brief',self.err(sub))
+        state=json.loads((self.root/'.harness/guard-state.json').read_text(encoding='utf-8'))
+        self.assertIn('_nosession',state['sessions'])
+    def test_gate_profiles_and_failure_handling(self):
+        self.assertEqual(0,self.edit('a.py',HARNESS_HOOKS='off').returncode)
+        self.assertEqual(0,self.bash('git commit --no-verify',HARNESS_HOOKS='off').returncode)
+        (self.root/'docs/harness').mkdir(parents=True)
+        (self.root/'docs/harness/checks.json').write_text(json.dumps({'checks':[],'guard':{'exempt':['**']}}),encoding='utf-8')
+        self.assertEqual(0,self.edit('src/deep/a.py').returncode)
+        self.assertEqual(2,self.bash('git commit --no-verify').returncode)
+        (self.root/'docs/harness/checks.json').unlink()
+        (self.root/'.harness').mkdir(); (self.root/'.harness/guard-state.json').write_text('{not json',encoding='utf-8')
+        self.assertEqual(2,self.edit('a.py').returncode)  # a corrupt state starts fresh, no crash
+        (self.root/'.harness/guard-state.lock').write_text('',encoding='utf-8')  # held by another process
+        self.assertEqual(0,self.edit('b.py').returncode)  # cannot record: fail open
+        (self.root/'.harness/guard-state.lock').unlink()
+        broken=self.run_hook('guard',{'tool_name':'Edit','tool_input':[1]})
+        self.assertEqual(0,broken.returncode); self.assertIn('unexpected error',self.err(broken))
+    def test_git_bypass_detection(self):
+        def blocked(command): return any(hooks.git_bypass(w) for w in hooks.segments(command,True))
+        for command in ('git commit -am x -n','git -C . commit --no-verify','git commit --no-veri',
+                        'git -c core.hooksPath=/dev/null commit','a && git push --no-verify',
+                        'git commit -m "a; b" --no-verify','git commit -u -n','x\ngit commit -n'):
+            self.assertTrue(blocked(command),command)
+        for command in ('git config --get core.hooksPath','git commit -m "-n"','git commit -mn','git commit -uno',
+                        'git commit -m "a; b"','git push -n','git commit --no-verbose','echo git commit --no-verify'):
+            self.assertFalse(blocked(command),command)
+        self.assertEqual(2,self.bash('git -c core.hooksPath=x commit -m y').returncode)
+        r=self.bash('git commit -m "unbalanced'); self.assertEqual(0,r.returncode); self.assertIn('not checked',self.err(r))
+    def test_ack_records_files_for_the_session(self):
+        self.write('src/a.py'); (self.root/'pkg').mkdir()
+        self.assertEqual(0,self.bash('python tools/harness/hooks.py ack src/a.py src\\b.py').returncode)
+        self.assertEqual(0,self.edit('src/a.py').returncode)
+        self.assertEqual(0,self.edit('src/b.py').returncode)
+        self.assertEqual(2,self.edit('src/a.py',sid='s2').returncode)
+        self.bash('py tools/harness/hooks.py ack pkg "src/*.py" ../out.py src/c.py')
+        self.assertEqual(0,self.edit('src/c.py').returncode)
+        self.assertEqual(2,self.edit('pkg/x.py').returncode)
+        cli=subprocess.run([sys.executable,str(HOOKS),'ack','pkg','src/*.py','../out.py','src/d.py'],capture_output=True,
+                           text=True,encoding='utf-8',env=self.env(),cwd=self.root,timeout=60)
+        self.assertEqual(1,cli.returncode)
+        for text in ('acknowledged: src/d.py','a folder','glob characters','outside the project'): self.assertIn(text,cli.stdout)
+        self.assertEqual(['x.py','src\\b.py'],hooks.ack_args('py tools\\harness\\hooks.py ack x.py "src\\b.py"'))
+        self.assertEqual(['x.py'],hooks.ack_args('python3 ./tools/harness/hooks.py ack x.py'))
+        self.assertEqual([],hooks.ack_args('echo "python tools/harness/hooks.py ack x.py"'))
+    def test_concurrent_acks_both_survive(self):
+        event=lambda f,s: json.dumps({'session_id':s,'tool_name':'Bash','tool_input':{'command':f'python tools/harness/hooks.py ack {f}'}})
+        procs=[subprocess.Popen([sys.executable,str(HOOKS),'guard'],stdin=subprocess.PIPE,env=self.env()) for _ in range(2)]
+        for proc,f in zip(procs,('one.py','two.py')):  # feed both before waiting, so they race for the lock
+            proc.stdin.write(event(f,'s1').encode()); proc.stdin.close()
+        for proc in procs: self.assertEqual(0,proc.wait(timeout=60))
+        keys=json.loads((self.root/'.harness/guard-state.json').read_text(encoding='utf-8'))['sessions']['s1']['keys']
+        self.assertEqual(['one.py','two.py'],sorted(keys))
+    def test_git_paths_for_subfolder_project_and_large_sets(self):
+        repo=self.root; self.root=repo/'app'; self.root.mkdir()
+        self.git_init(repo)
+        (repo/'other.py').write_text('x',encoding='utf-8')
+        self.write('src/b.py'); self.write('src/ملف.py')
+        r=self.edit('src/a.py'); message=self.err(r)
+        self.assertIn('src/b.py',message); self.assertIn('src/ملف.py',message); self.assertNotIn('- other.py',message)
+        for i in range(20): self.write(f'many/f{i:02}.py')
+        big=self.edit('lib/new.py',sid='s9'); listed=[l[2:] for l in self.err(big).splitlines() if l.startswith('- ')]
+        self.assertEqual(15,len(listed))
+        self.assertEqual(0,self.edit(listed[-1],sid='s9').returncode)
+        unlisted=next(k for k in hooks.changed_files(self.root) if k not in listed and k.endswith('.py'))
+        self.assertEqual(2,self.edit(unlisted,sid='s9').returncode)
+    def registry(self,*records):
+        p=self.root/'docs/harness/registry.json'; p.parent.mkdir(parents=True,exist_ok=True)
+        p.write_text(json.dumps({'schema_version':1,'artifacts':list(records)}),encoding='utf-8')
+    def test_session_start_and_precompact(self):
+        empty=self.run_hook('session-start',{'session_id':'s1','source':'startup'})
+        context=json.loads(empty.stdout.decode('utf-8'))['hookSpecificOutput']['additionalContext']
+        self.assertIn('no session record',context)
+        for ident,action in (('SES-001','old step'),('SES-002','شغّل الاختبارات بعد تعديل src')):
+            self.write(f'docs/{ident}.md',f'# Session\n\n## Next exact action and required context\n{action}\n')
+        self.registry(*[dict(id=i,kind='session',path=f'docs/{i}.md',status='recorded',owner='t',updated='2026-12-12',links=[])
+                        for i in ('SES-001','SES-002')])
+        self.write('docs/harness/runs/DOC-001/run.md','# Run\n## Resume\nreview stage next\n')
+        (self.root/'.harness').mkdir(exist_ok=True); (self.root/'.harness/check-state.json').write_text('{"failures": 2}',encoding='utf-8')
+        out=self.run_hook('session-start',{'session_id':'s1','source':'startup'})
+        self.assertEqual(0,out.returncode)
+        context=json.loads(out.stdout.decode('utf-8'))['hookSpecificOutput']['additionalContext']
+        self.assertIn('SES-002',context); self.assertIn('شغّل الاختبارات',context); self.assertNotIn('old step',context)
+        self.assertIn('DOC-001',context); self.assertIn('2 attempt',context); self.assertLessEqual(len(context),2000)
+        self.assertEqual(0,self.run_hook('precompact',{'session_id':'s1'}).returncode)
+        same=self.run_hook('session-start',{'session_id':'s1','source':'compact'}).stdout.decode('utf-8')
+        other=self.run_hook('session-start',{'session_id':'s2','source':'compact'}).stdout.decode('utf-8')
+        self.assertIn('Before compaction',same); self.assertNotIn('Before compaction',other)
+    def test_session_start_lessons_by_scope(self):
+        self.git_init(); self.write('src/x.py')
+        head=(BASE/'payload/docs/harness/LESSONS.md').read_text(encoding='utf-8')
+        self.write('docs/harness/LESSONS.md',head+'| L-001 | d | w | Run tests after src edits | src/** | check | B | rule | 1 |\n'
+                   '| L-002 | d | w | Hint only | src/** | none | B | hint | 1 |\n'
+                   '| L-003 | d | w | Not matched | lib/** | none | B | rule | 1 |\n'
+                   '| L-004 | d | w | Old rule | src/** | none | B | superseded | 1 |\n')
+        context=json.loads(self.run_hook('session-start',{'session_id':'s1'}).stdout.decode('utf-8'))['hookSpecificOutput']['additionalContext']
+        self.assertIn('L-001',context)
+        for ident in ('L-002','L-003','L-004'): self.assertNotIn(ident,context)
+        self.assertTrue(hooks.glob_match('src/**','src/deep/x.py'))
+    def audit(self,*args):
+        home=Path(self.temp.name)/'home'; home.mkdir(exist_ok=True)
+        return subprocess.run([sys.executable,str(BASE/'payload/tools/harness/validate.py'),'--root',str(self.root),'--audit',
+                               '--home',str(home),*args],capture_output=True,text=True,encoding='utf-8',timeout=60)
+    def settings(self,name,data):
+        p=self.root/'.claude'/name; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(json.dumps(data),encoding='utf-8')
+    def test_audit(self):
+        r=self.audit()
+        self.assertEqual(0,r.returncode); self.assertIn('MISS PreToolUse hook',r.stdout); self.assertIn('Top actions',r.stdout)
+        harness=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        harness['hooks']['PostToolUse']=[{'hooks':[{'type':'command','command':'lint-runner'}]}]
+        self.settings('settings.json',harness)
+        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
+        self.registry(dict(id='SES-001',kind='session',path='x.md',status='recorded',owner='t',updated='2026-12-12',links=[]))
+        r=self.audit('--json'); report=json.loads(r.stdout)
+        self.assertEqual(0,r.returncode); self.assertTrue(all(p['ok'] for p in report['presence']),report['presence'])
+        self.assertIn('lint-runner',' '.join(report['other_hooks']))
+        secret='sk-ant-'+'A1b2C3d4'*4
+        self.write('CLAUDE.md',f'key: {secret}\n')
+        self.settings('settings.local.json',{'env':{'HARNESS_HOOKS':'off','TOKEN':'ghp_'+'x'*36},'permissions':{'allow':['Bash(*)']}})
+        r=self.audit()
+        self.assertEqual(1,r.returncode)
+        self.assertIn('CLAUDE.md:1',r.stdout); self.assertIn('settings.local.json:1',r.stdout); self.assertIn('Bash(*)',r.stdout)
+        self.assertNotIn('A1b2C3d4',r.stdout+r.stderr); self.assertNotIn('xxxxxxxx',r.stdout+r.stderr)
+        self.assertNotIn('committed',r.stdout)  # off in settings.local.json is fine
+        harness['env']={'HARNESS_HOOKS':'off'}; harness['permissions']['defaultMode']='bypassPermissions'
+        self.settings('settings.json',harness)
+        r=self.audit(); self.assertIn('committed',r.stdout); self.assertIn('bypassPermissions',r.stdout)
+    def test_check_ignores_guard_key(self):
+        p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True)
+        p.write_text(json.dumps({'checks':[{'name':'ok','command':[sys.executable,'-c','print(1)']}],'guard':{'exempt':['**']}}),encoding='utf-8')
+        r=subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--root',str(self.root)],capture_output=True,text=True,timeout=60)
+        self.assertEqual(0,r.returncode,r.stderr); self.assertIn('PASS ok',r.stdout)
 
 if __name__=='__main__': unittest.main()

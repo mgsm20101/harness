@@ -1,6 +1,6 @@
 {
   "name": "claude-project-harness",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Installs the project harness (skills, agents, policy, templates, tools) into a project, or its portable skills into Claude Code or Codex.",
   "license": "UNLICENSED",
   "bin": {

@@ -18,14 +18,15 @@ Validate with `python tools/harness/validate.py --root .`. Report changed paths,
 Read `docs/harness/LESSONS.md`. List the lessons whose scope matches the task in the baseline and follow their rules.
 
 ## Apply settings template (Claude Code, once per project)
-`docs/harness/settings.harness.json` holds permission rules and a Stop hook that runs `tools/harness/check.py`. The installer never writes `.claude/settings.json`. When it lacks the harness rules and the user wants them:
+`docs/harness/settings.harness.json` holds permission rules, a Stop hook that runs `tools/harness/check.py`, and the `tools/harness/hooks.py` hooks: the fact gate and git-bypass block (PreToolUse), session memory (SessionStart) and the checkpoint (PreCompact). The installer never writes `.claude/settings.json`. When it lacks the harness rules and the user wants them:
 1. Read `.claude/settings.json` if it exists.
-2. Merge: add the missing rules to `permissions.allow`, `ask` and `deny`, and add the Stop hook entry. Keep every existing key and rule. Never remove or weaken a user's rule. If a user rule conflicts with a harness rule, show both and ask.
-3. Show the result as a diff and explain each group in one line: deny blocks destructive commands and secrets, ask needs approval for push and deploy, the hook runs the project checks before Claude stops.
+2. Merge: add the missing rules to `permissions.allow`, `ask` and `deny`, and add the missing hook entries. Keep every existing key and rule. Never remove or weaken a user's rule. If a user rule conflicts with a harness rule, show both and ask.
+3. Show the result as a diff and explain each group in one line: deny blocks destructive commands, secrets and git hook bypasses; ask needs approval for push, deploy and edits to lint configs, `checks.json`, settings and `tools/harness/`; the Stop hook runs the project checks before Claude stops; the fact gate asks for 4 facts before the first edit of a code file set; SessionStart brings back the last handover. Say how to turn them off: `"env": {"HARNESS_HOOKS": "off"}` in `.claude/settings.local.json`, or `"guard": {"exempt": ["**"]}` in `checks.json` for the gate only.
 4. Write only after the user approves. If `checks.json` has no checks yet, say the hook does nothing until harness-understand fills it.
-5. Suggest adding `.harness/` to `.gitignore` (the hook's attempt counter lives there).
+5. Suggest adding `.harness/` to `.gitignore` (the hooks' state, lock and checkpoint live there).
+6. Run `python tools/harness/validate.py --audit` and report what is still missing and any security finding.
 
-The hook runs `python`. If the project uses `python3` or `py`, change the command in the merged file.
+The hooks run `python`. If the project uses `python3` or `py`, change the command in the merged file.
 
 For Codex, put the same rules as text in AGENTS.md (see `CLAUDE.fragment.md`). Permissions are not a sandbox: for untrusted code or risky commands, also work in a container, a devcontainer or a cloud session.
 

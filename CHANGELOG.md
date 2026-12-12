@@ -1,6 +1,31 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.10.0] - 2026-12-12
+Class: feature. General harness mechanisms adapted from [affaan-m/ECC](https://github.com/affaan-m/ECC) (MIT), rewritten in Python stdlib; no ECC code is copied.
+### Added
+- `tools/harness/hooks.py`, one stdlib script with four subcommands (`guard`, `ack`, `session-start`, `precompact`); it fails open on any unexpected error, and only a deliberate block exits 2.
+- Fact gate (PreToolUse on `Edit|Write|MultiEdit|NotebookEdit`):
+  - the first edit of a gated code file in a session is blocked once per file set (the target plus gated files changed in git, up to 15);
+  - the agent states who uses it, which public API changes, the data format, and the user's instruction or its delegated brief quoted, then retries; the retry to any file of the pending set clears the whole set;
+  - exempt globs in `checks.json` `guard.exempt` (tests, snapshots, generated, dist, build); migrations stay gated; `["**"]` turns only the gate off;
+  - `python tools/harness/hooks.py ack <file> ...` clears files not changed yet.
+- Git hook-bypass block (PreToolUse on `Bash|PowerShell`): `--no-verify` and its prefixes, `-n` in a commit flag cluster, `-c`/`--config-env core.hooksPath`. Best-effort static parsing, with deny rules as a second layer.
+- Ask rules for lint and format configs, `docs/harness/checks.json`, `.claude/settings*.json` and `tools/harness/**`.
+- Session memory: a SessionStart hook injects the latest session's next action, an open run, failing checks and matching `rule` lessons (at most 2,000 characters); a PreCompact hook writes `.harness/checkpoint.json`.
+- `validate.py --audit [--home DIR] [--json]`: harness hooks, checks, rules and session presence; config security (`bypassPermissions`/`dontAsk`, `Bash(*)`, `HARNESS_HOOKS=off` committed in the shared `settings.json`, secret-like strings reported as file:line and pattern name only); other hooks as information; top 3 actions. Exit 1 only for a security finding. harness-status and harness-start run it.
+- Off-switch: `HARNESS_HOOKS=off` in `.claude/settings.local.json` turns every harness hook off. The guides list the entries to delete for full removal.
+- Second critic (B) for `major` changes: one confirmation pass after critic A converges, `B-` issue prefix, shared 5-round limit; the same pattern in the `major` review stage.
+- Silent-failure lens in review: empty catches, swallowed errors, fallbacks that hide failure, lost stack traces, missing timeouts or rollback.
+- 8 new scenarios in WORKFLOW-EVALS.md.
+### Changed
+- `LESSONS.md` gains Status (`hint`, `rule`, `superseded`) and Seen; older 7-column tables still validate and harness-learn upgrades them after approval. A hint seen twice becomes a rule; a rule seen twice is proposed for promotion. harness-handover proposes lessons at session end.
+- Stall detection compares issue locations and types, for every change class.
+- `templates/session.md` gains "What worked", "What did not work and why" and "Not tried yet"; harness-workflow suggests `/compact` at stage boundaries.
+- `settings.harness.json` gains the four hook entries with timeouts, the new ask and deny rules, and allows for `hooks.py ack`.
+- `CLAUDE.fragment.md` carries the fact, config and git-hook rules as text for Codex and other tools.
+- Known risks accepted: the hook `args` form and ask-rule anchoring can only be confirmed live; the git check is best-effort; writes through Bash or PowerShell skip the Edit rules and the gate; the gate cannot verify that the facts are true.
+
 ## [1.9.0] - 2026-12-10
 Class: feature.
 ### Added

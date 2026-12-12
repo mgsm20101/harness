@@ -1,0 +1,560 @@
+"""Claude Code hooks for the harness (see docs/harness/settings.harness.json).
+
+  guard          PreToolUse. Edit/Write/MultiEdit/NotebookEdit: the fact gate (one block per file set).
+                 Bash/PowerShell: blocks git hook bypasses and records `hooks.py ack` calls.
+  ack FILE...    Echoes which files the guard accepted for this session (the guard records them).
+  session-start  SessionStart. Injects the latest handover, open run, failing checks and lessons.
+  precompact     PreCompact. Writes .harness/checkpoint.json.
+
+HARNESS_HOOKS=off turns every hook off. To turn off only the fact gate, set
+"guard": {"exempt": ["**"]} in docs/harness/checks.json.
+Only a deliberate block exits 2; any unexpected error exits 0 with a warning (fail open).
+"""
+from pathlib import Path
+import json
+import os
+import re
+import shlex
+import sys
+import time
+
+GATED = set('.py .js .jsx .ts .tsx .mjs .cjs .cs .java .kt .go .rs .rb .php .swift .c .h .cpp .hpp .sql .sh .ps1 '
+            '.vue .svelte .dart .scala .ipynb'.split())
+DEFAULT_EXEMPT = ['**/test/**', '**/tests/**', '**/__tests__/**', '**/*.test.*', '**/*_test.*', '**/test_*.py',
+                  '**/__snapshots__/**', '**/generated/**', '**/dist/**', '**/build/**']
+NEVER_GATED = ('docs/harness/', '.harness/')
+STATE = '.harness/guard-state.json'
+LOCK = '.harness/guard-state.lock'
+CHECKPOINT = '.harness/checkpoint.json'
+MAX_SET = 15
+CONTEXT_CAP = 2000
+WEEK = 7 * 24 * 3600
+LAUNCHERS = {'python', 'python3', 'py'}
+SEPARATORS = ';&|()<>\n'
+EDIT_TOOLS = {'Edit', 'Write', 'MultiEdit', 'NotebookEdit'}
+SHELL_TOOLS = {'Bash', 'PowerShell'}
+
+
+# ---------- shared ----------
+
+def warn(message):
+    print(f'harness hook: {message}', file=sys.stderr)
+
+
+def project_root(event):
+    return Path(os.environ.get('CLAUDE_PROJECT_DIR') or event.get('cwd') or '.').resolve()
+
+
+def file_key(root, path):
+    """Path relative to root, POSIX, lowercased on Windows; None outside root."""
+    p = Path(path)
+    if not p.is_absolute():
+        p = root / p
+    full, base = os.path.normcase(str(p.resolve())), os.path.normcase(str(root))
+    if not full.startswith(base.rstrip(os.sep) + os.sep):
+        return None
+    return full[len(base.rstrip(os.sep)) + 1:].replace(os.sep, '/')
+
+
+def glob_regex(pattern):
+    """`**/` = zero or more folders, bare `**` = anything, `*` = within a folder, `?` = one character."""
+    out, i = '', 0
+    while i < len(pattern):
+        if pattern.startswith('**/', i):
+            out, i = out + '(?:.*/)?', i + 3
+        elif pattern.startswith('**', i):
+            out, i = out + '.*', i + 2
+        elif pattern[i] == '*':
+            out, i = out + '[^/]*', i + 1
+        elif pattern[i] == '?':
+            out, i = out + '[^/]', i + 1
+        else:
+            out, i = out + re.escape(pattern[i]), i + 1
+    return re.compile(out + r'\Z', re.IGNORECASE if os.name == 'nt' else 0)
+
+
+def glob_match(pattern, key):
+    return bool(glob_regex(pattern).match(key))
+
+
+def read_json(path, default):
+    try:
+        return json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return default
+
+
+def exempt_globs(root):
+    data = read_json(root / 'docs/harness/checks.json', {})
+    guard = data.get('guard') if isinstance(data, dict) else None
+    globs = guard.get('exempt') if isinstance(guard, dict) else None
+    if not isinstance(globs, list) or not all(isinstance(g, str) for g in globs):
+        globs = DEFAULT_EXEMPT
+    return [glob_regex(g) for g in globs]
+
+
+def is_gated(key, exempt):
+    return (Path(key).suffix.lower() in GATED and not key.startswith(NEVER_GATED)
+            and not any(rx.match(key) for rx in exempt))
+
+
+def git(root, *args, timeout=2):
+    import subprocess
+    try:
+        proc = subprocess.run(['git', '-C', str(root), *args], capture_output=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return proc.stdout if proc.returncode == 0 else None
+
+
+def changed_files(root, timeout=2):
+    """Changed and untracked files under root, as keys. Empty outside git or on a git error."""
+    top = git(root, 'rev-parse', '--show-toplevel', timeout=timeout)
+    status = git(root, 'status', '--porcelain', '-z', '-uall', timeout=timeout)
+    if top is None or status is None:
+        return []
+    toplevel = Path(top.decode('utf-8', 'replace').strip())
+    entries, keys, i = status.decode('utf-8', 'replace').split('\0'), [], 0
+    while i < len(entries):
+        entry, i = entries[i], i + 1
+        if len(entry) < 4:
+            continue
+        code, path = entry[:2], entry[3:]
+        if code[0] in 'RC':
+            i += 1  # the next entry is the original path
+        if 'D' in code:
+            continue
+        key = file_key(root, toplevel / path)
+        if key and key not in keys:
+            keys.append(key)
+    return keys
+
+
+# ---------- state (read-merge-write under a lock) ----------
+
+def read_state(root):
+    state = read_json(root / STATE, {})
+    return state if isinstance(state, dict) and isinstance(state.get('sessions'), dict) else {'sessions': {}}
+
+
+def session_bucket(state, sid):
+    bucket = state['sessions'].setdefault(sid, {})
+    if not isinstance(bucket.get('keys'), list):
+        bucket['keys'] = []
+    bucket['t'] = time.time()
+    return bucket
+
+
+def update_state(root, change):
+    """Run change(state) under .harness/guard-state.lock and save. None if the lock or write fails (fail open)."""
+    path, lock = root / STATE, root / LOCK
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    deadline = time.time() + 1.0
+    while True:
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > 10:
+                    lock.unlink()  # stale lock from a killed process
+                    continue
+            except OSError:
+                pass
+            if time.time() > deadline:
+                return None
+            time.sleep(0.1)
+        except OSError:
+            return None
+    try:
+        state = read_state(root)
+        result = change(state)
+        now = time.time()
+        state['sessions'] = {s: b for s, b in state['sessions'].items()
+                             if isinstance(b, dict) and now - b.get('t', 0) < WEEK}
+        tmp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
+        tmp.write_text(json.dumps(state), encoding='utf-8')
+        try:
+            os.replace(tmp, path)
+        except PermissionError:
+            time.sleep(0.1)
+            os.replace(tmp, path)
+        return result
+    except OSError:
+        return None
+    finally:
+        try:
+            lock.unlink()
+        except OSError:
+            pass
+
+
+# ---------- guard: fact gate ----------
+
+def gate_message(files, new_file, subagent, first):
+    source = 'your delegated brief' if subagent else "the user's instruction (or your delegated brief)"
+    if new_file:
+        one, two = 'who will call it', 'that no existing file already serves this purpose'
+    else:
+        one, two = 'who imports or uses it', 'which public functions or classes change'
+    lines = [f'Harness fact gate: before editing {"this file" if len(files) == 1 else f"these {len(files)} files"}, '
+             'reply with 4 short lines covering all of them:',
+             f'1. {one};', f'2. {two};', '3. the data format, if any (synthetic values only);',
+             f'4. {source}, quoted.', 'Then retry the edit. Files:']
+    lines += [f'- {f}' for f in files]
+    if first:
+        lines.append('For files you will touch that are not changed yet: give their facts too, then run '
+                     '`python tools/harness/hooks.py ack <file> ...` once.')
+    return '\n'.join(lines)
+
+
+def gate(root, event):
+    tool, data = event.get('tool_name'), event.get('tool_input') or {}
+    target = data.get('notebook_path') if tool == 'NotebookEdit' else data.get('file_path')
+    if not isinstance(target, str) or not target:
+        return 0
+    key = file_key(root, target)
+    exempt = exempt_globs(root)
+    if key is None or not is_gated(key, exempt):
+        return 0
+    sid = str(event.get('session_id') or '_nosession')
+    if key in read_state(root)['sessions'].get(sid, {}).get('keys', []):
+        return 0  # fast path, no lock
+    others = [k for k in changed_files(root) if k != key and is_gated(k, exempt)]
+
+    def decide(state):
+        bucket = session_bucket(state, sid)
+        known = set(bucket['keys'])
+        if key in known:
+            return None
+        pending = bucket.get('pending') or []
+        if key in pending:  # the retry: the facts were given for the whole set
+            bucket['keys'] = sorted(known | set(pending))
+            bucket['pending'] = []
+            return None
+        files = [key] + [k for k in others if k not in known][:MAX_SET - 1]
+        bucket['pending'] = files
+        bucket['blocks'] = bucket.get('blocks', 0) + 1
+        return files, bucket['blocks'] == 1
+
+    result = update_state(root, decide)
+    if not result:
+        return 0
+    files, first = result
+    new_file = tool == 'Write' and not (root / key).exists()
+    subagent = bool(event.get('agent_id') or event.get('agent_type'))
+    print(gate_message(files, new_file, subagent, first), file=sys.stderr)
+    return 2
+
+
+# ---------- guard: shell commands ----------
+
+def segments(command, posix):
+    lex = shlex.shlex(command, posix=posix, punctuation_chars=SEPARATORS)
+    lex.whitespace = ' \t\r'
+    lex.whitespace_split = True
+    current = []
+    for token in lex:
+        if token and all(c in SEPARATORS for c in token):
+            if current:
+                yield current
+            current = []
+        else:
+            current.append(token)
+    if current:
+        yield current
+
+
+def program(word):
+    name = re.split(r'[\\/]', word)[-1].lower()
+    return name[:-4] if name.endswith('.exe') else name
+
+
+def ack_args(command):
+    """File arguments of every `<python> .../tools/harness/hooks.py ack ...` segment; backslashes kept."""
+    found = []
+    try:
+        for words in segments(command, posix=False):
+            if (len(words) >= 3 and program(words[0]) in LAUNCHERS
+                    and words[1].strip('"\'').replace('\\', '/').endswith('tools/harness/hooks.py')
+                    and words[2] == 'ack'):
+                found += [w.strip('"\'') for w in words[3:]]
+    except ValueError:
+        return []
+    return found
+
+
+def check_ack(root, paths):
+    """Split into accepted keys and rejected (path, reason)."""
+    accepted, rejected = [], []
+    for p in paths:
+        p = p.replace('\\', '/')  # agents on Windows often write backslash paths
+        if any(c in p for c in '*?['):
+            rejected.append((p, 'glob characters are not allowed; list files'))
+            continue
+        key = file_key(root, p)
+        if key is None:
+            rejected.append((p, 'outside the project'))
+        elif (root / key).is_dir():
+            rejected.append((p, 'a folder; list files'))
+        else:
+            accepted.append(key)
+    return accepted, rejected
+
+
+GIT_GLOBAL_VALUE = {'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix'}
+COMMIT_SHORT_VALUE = set('mFCct')   # the value is attached or the next word
+SHORT_ATTACHED_ONLY = set('uS')     # an optional value, attached only
+LONG_VALUE = {'--author', '--date', '--trailer', '--message', '--file', '--template', '--reuse-message',
+              '--reedit-message', '--cleanup', '--fixup', '--squash', '--pathspec-from-file', '--repo',
+              '--receive-pack', '--exec', '--push-option'}
+LEADERS = {'sudo', 'command', 'env', 'exec', 'nohup', 'time'}
+
+
+def hooks_path_override(value):
+    return value.lower().startswith('core.hookspath')
+
+
+def git_bypass(words):
+    """Reason string if this command segment bypasses git hooks, else None."""
+    i = 0
+    while i < len(words) and (words[i] in LEADERS or re.match(r'^[A-Za-z_]\w*=', words[i])):
+        i += 1
+    if i >= len(words) or program(words[i]) != 'git':
+        return None
+    i += 1
+    while i < len(words) and words[i].startswith('-'):  # git's global options
+        word = words[i]
+        name, _, attached = word.partition('=')
+        if name in ('-c', '--config-env'):
+            value = attached if attached else (words[i + 1] if i + 1 < len(words) else '')
+            if hooks_path_override(value):
+                return 'core.hooksPath override'
+        elif word.startswith('-c') and len(word) > 2 and hooks_path_override(word[2:]):
+            return 'core.hooksPath override'
+        i += 2 if word in GIT_GLOBAL_VALUE else 1  # `-C dir`, `--git-dir dir`; `--git-dir=dir` is one word
+    if i >= len(words) or words[i] not in ('commit', 'push'):
+        return None
+    sub, i = words[i], i + 1
+    while i < len(words):
+        word = words[i]
+        if word == '--':
+            break
+        if word.startswith('--'):
+            name = word.split('=', 1)[0]
+            rest = name[2:]
+            if len(rest) >= 4 and 'no-verify'.startswith(rest):
+                return word
+            i += 2 if name in LONG_VALUE and '=' not in word else 1
+            continue
+        if word.startswith('-') and len(word) > 1:
+            skip_next = False
+            for pos, ch in enumerate(word[1:], 1):
+                if ch == 'n' and sub == 'commit':
+                    return word
+                if ch in COMMIT_SHORT_VALUE and sub == 'commit':
+                    skip_next = pos == len(word) - 1  # no attached value: the next word is the value
+                    break
+                if ch in SHORT_ATTACHED_ONLY and sub == 'commit':
+                    break
+            i += 2 if skip_next else 1
+            continue
+        i += 1
+    return None
+
+
+def shell(root, event):
+    command = (event.get('tool_input') or {}).get('command')
+    if not isinstance(command, str) or not command:
+        return 0
+    try:
+        for words in segments(command, posix=True):
+            reason = git_bypass(words)
+            if reason:
+                print(f'Harness: bypassing git hooks is not allowed ({reason}). Fix what the hook reports instead. '
+                      'If this block is wrong, ask the user; they can set HARNESS_HOOKS=off.', file=sys.stderr)
+                return 2
+    except ValueError as exc:
+        warn(f'could not parse the command ({exc}); not checked')
+    paths = ack_args(command)
+    if paths:
+        accepted, _ = check_ack(root, paths)
+        sid = str(event.get('session_id') or '_nosession')
+
+        def record(state):
+            bucket = session_bucket(state, sid)
+            bucket['keys'] = sorted(set(bucket['keys']) | set(accepted))
+        if accepted:
+            update_state(root, record)
+    return 0
+
+
+def guard(root, event):
+    tool = event.get('tool_name')
+    if tool in EDIT_TOOLS:
+        return gate(root, event)
+    if tool in SHELL_TOOLS:
+        return shell(root, event)
+    return 0
+
+
+# ---------- session memory ----------
+
+def section(text, heading, limit=300):
+    match = re.search(rf'^##\s+{re.escape(heading)}[^\n]*\n(.*?)(?=^##\s|\Z)', text, re.M | re.S | re.I)
+    if not match:
+        return ''
+    body = ' '.join(line.strip() for line in match.group(1).splitlines() if line.strip())
+    return body[:limit]
+
+
+def latest_session(root):
+    registry = read_json(root / 'docs/harness/registry.json', {})
+    records = registry.get('artifacts') if isinstance(registry, dict) else None
+    sessions = [a for a in records or [] if isinstance(a, dict) and a.get('kind') == 'session'
+                and a.get('lifecycle', 'current') == 'current' and isinstance(a.get('path'), str)]
+    if not sessions:
+        return None
+    number = lambda a: int(re.sub(r'\D', '', str(a.get('id'))) or 0)
+    return max(sessions, key=lambda a: (str(a.get('updated', '')), number(a)))
+
+
+def lesson_rows(root):
+    path = root / 'docs/harness/LESSONS.md'
+    try:
+        rows = [l.strip() for l in path.read_text(encoding='utf-8').splitlines() if l.strip().startswith('|')]
+    except OSError:
+        return []
+    split = lambda line: [c.strip().replace('\\|', '|') for c in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
+    if len(rows) < 2:
+        return []
+    header = split(rows[0])
+    return [dict(zip(header, split(r))) for r in rows[2:]]
+
+
+def lessons_context(root):
+    rows = lesson_rows(root)
+    if not rows:
+        return ''
+    rules = [r for r in rows if r.get('Status', 'rule') == 'rule']
+    changed = changed_files(root, timeout=5)
+    matched, free_text = [], 0
+    for r in rules:
+        scope = r.get('Scope', '').strip().strip('`')
+        if scope.lower() in ('all', '*', '**'):
+            matched.append(r)
+        elif re.search(r'[/*.]', scope) and ' ' not in scope:
+            pattern = scope + '**' if scope.endswith('/') else scope
+            if any(glob_match(pattern, k) for k in changed):
+                matched.append(r)
+        else:
+            free_text += 1
+    text = f'Lessons: {len(rows)} in docs/harness/LESSONS.md'
+    if free_text:
+        text += f' ({free_text} with a free-text scope: read them when the task matches)'
+    for r in matched[:5]:
+        text += f'\n- {r.get("ID", "?")}: {r.get("Rule", "")}'
+    return text
+
+
+def session_start(root, event):
+    parts = []
+    latest = latest_session(root)
+    if latest:
+        try:
+            body = (root / latest['path']).read_text(encoding='utf-8')
+        except OSError:
+            body = ''
+        parts.append(f'Latest session {latest.get("id")} ({latest["path"]}). Next exact action: '
+                     f'{section(body, "Next exact action") or "(not recorded)"}')
+    else:
+        parts.append('Harness: no session record yet. Run /harness-status to see where the project stands.')
+    runs = sorted((root / 'docs/harness/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
+    if runs:
+        resume = section(runs[0].read_text(encoding='utf-8', errors='replace'), 'Resume')
+        if resume and 'complete' not in resume.lower()[:40]:
+            parts.append(f'Open workflow run {runs[0].parent.name}: {resume}')
+    checks = read_json(root / '.harness/check-state.json', {})
+    if isinstance(checks, dict) and checks.get('failures'):
+        parts.append(f'Project checks failed in the last turn ({checks["failures"]} attempt(s)). '
+                     'Run `python tools/harness/check.py` first.')
+    lessons = lessons_context(root)
+    if lessons:
+        parts.append(lessons)
+    if event.get('source') == 'compact':
+        point = read_json(root / CHECKPOINT, {})
+        if isinstance(point, dict) and point.get('session_id') == event.get('session_id'):
+            parts.append(f'Before compaction: branch {point.get("branch")}, changed {", ".join(point.get("changed", [])[:10])}'
+                         + (f', run {point["run"]}' if point.get('run') else ''))
+    text = '\n'.join(parts)
+    if len(text) > CONTEXT_CAP:
+        text = text[:CONTEXT_CAP - 1] + '…'
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}},
+                     ensure_ascii=False))
+    return 0
+
+
+def precompact(root, event):
+    branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
+    runs = sorted((root / 'docs/harness/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
+    point = {'session_id': event.get('session_id'), 'time': time.strftime('%Y-%m-%dT%H:%M:%S'),
+             'branch': branch.decode('utf-8', 'replace').strip() if branch else None,
+             'changed': changed_files(root)[:30], 'run': runs[0].parent.name if runs else None}
+    try:
+        path = root / CHECKPOINT
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(point, ensure_ascii=False), encoding='utf-8')
+    except OSError as exc:
+        warn(f'checkpoint not written: {exc}')
+    return 0
+
+
+# ---------- entry ----------
+
+def ack_cli(paths):
+    root = Path(os.environ.get('CLAUDE_PROJECT_DIR') or '.').resolve()
+    if not paths:
+        print('usage: hooks.py ack FILE [FILE ...]', file=sys.stderr)
+        return 1
+    accepted, rejected = check_ack(root, paths)
+    for key in accepted:
+        print(f'acknowledged: {key}')
+    for path, reason in rejected:
+        print(f'rejected: {path} ({reason})')
+    return 1 if rejected else 0
+
+
+def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding='utf-8')
+        except (AttributeError, ValueError):
+            pass
+    command = argv[0] if argv else ''
+    if command == 'ack':
+        return ack_cli(argv[1:])
+    if command not in ('guard', 'session-start', 'precompact'):
+        print(__doc__)
+        return 0 if command in ('', '-h', '--help') else 1
+    if os.environ.get('HARNESS_HOOKS', '').strip().lower() == 'off':
+        return 0
+    try:
+        event = json.loads(sys.stdin.read() or '{}')
+    except ValueError:
+        event = {}
+    if not isinstance(event, dict):
+        event = {}
+    root = project_root(event)
+    return {'guard': guard, 'session-start': session_start, 'precompact': precompact}[command](root, event)
+
+
+if __name__ == '__main__':
+    try:
+        code = main(sys.argv[1:])
+    except Exception as exc:  # a hook must never block by accident
+        warn(f'unexpected error, allowing the action: {type(exc).__name__}: {exc}')
+        code = 0
+    sys.exit(code)

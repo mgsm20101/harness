@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 1.9 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 1.10 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open in Claude Code. It gives Claude a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.9.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.10.0`. It asks:
 1. Which tool: Claude Code or Codex.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 
@@ -87,6 +87,8 @@ One agent plans, and a separate critic agent reviews the plan with SWOT and writ
 - The loop stops when no critical or high issue is left, after at most 5 rounds, or when a round changes nothing. You see one line per round.
 - At the end Claude always explains the weaknesses still open, grouped by type (security, data, performance, testing, scope and so on): what each one is, what can happen if it stays, and what fixing it costs.
 - You pick which types you accept. For the rest you choose 1 to 3 extra rounds aimed only at them, or move them out of scope. A critical issue is asked about on its own and never accepted with a group.
+- For a `major` change a second critic (B) reviews the plan once after the first one is satisfied. Its critical or high issues come back marked `B-` and share the same 5-round limit. The review stage of a `major` change works the same way.
+- In every class, a round that raises the same problems (same places, same types) as the last one counts as stalled, and the loop stops.
 No code is written.
 
 **Report or log a bug.**
@@ -181,7 +183,8 @@ If your Claude Code setup has no agent support, the same steps run in the main s
 | `tools/harness/validate.py`, `scan.py`, `check.py`, `evals.py` | checking tools |
 | `docs/harness/LESSONS.md` | lessons learned (`/harness-learn`); never overwritten by an update |
 | `docs/harness/checks.json` | your project's checks for `check.py`; never overwritten by an update |
-| `docs/harness/settings.harness.json` | permission rules and Stop hook to merge into `.claude/settings.json` |
+| `docs/harness/settings.harness.json` | permission rules and hooks to merge into `.claude/settings.json` |
+| `.harness/` | hook state: fact-gate state and the compaction checkpoint; keep it out of git |
 | `docs/harness/evals/` | recorded eval runs |
 
 IDs look like `FEAT-001`, `REQ-001`, `TASK-001`, `ADR-001`, `EVD-001`, `CLOSE-001`, `SES-001`, `DOC-001`. They are never reused.
@@ -209,8 +212,19 @@ python tools/harness/evals.py
 ```
 Shows the pass rate of recorded eval runs (`docs/harness/evals/`) per harness version and per scenario. See "How to record a run" in `WORKFLOW-EVALS.md`.
 
+```powershell
+python tools/harness/validate.py --audit
+```
+A read-only audit of your setup, across the project, local and user settings:
+- **Presence:** the harness hooks, stop checks in `checks.json`, the deny rule for `--no-verify`, the ask rule for `tools/harness/**`, and a session record.
+- **Security:** `defaultMode` set to `bypassPermissions` or `dontAsk`, `Bash(*)` allowed, `HARNESS_HOOKS=off` committed in the shared `.claude/settings.json`, and secret-like strings in `CLAUDE.md`, `AGENTS.md` or the settings. A secret is reported as file:line and the pattern name only; its value is never printed.
+- **Information:** other hooks that are not the harness's.
+- The top 3 actions.
+
+`--json` gives the same data for tools, and `--home DIR` sets where the user settings are read. Exit code 1 only for a security finding. `/harness-status` and `/harness-start` run it.
+
 ### Automatic checks and safety rules (Claude Code)
-`docs/harness/settings.harness.json` holds two things. Run `/harness-start` and approve the merge into `.claude/settings.json`. Your own settings are kept.
+`docs/harness/settings.harness.json` holds the permission rules and the hooks. Run `/harness-start` and approve the merge into `.claude/settings.json`. Your own settings are kept.
 - **A Stop hook.** Before Claude finishes, it runs `check.py`. If a check fails, Claude gets the error and fixes it first. After 3 failed attempts in one turn, it stops and tells you, instead of looping.
 - **Permission rules:**
   - blocked: `rm -rf`, force push, `git reset --hard`, and reading `.env`, `secrets/` and key files;
@@ -219,10 +233,45 @@ Shows the pass rate of recorded eval runs (`docs/harness/evals/`) per harness ve
 
 Rules are not a sandbox. For risky work, use a container, a devcontainer or a cloud session. Codex gets the same rules as text in AGENTS.md.
 
+### Guards before edits (Claude Code)
+`tools/harness/hooks.py` runs as hooks from the same settings. Starting Python on each edit or shell call costs a little time.
+
+**Fact gate.** The first edit of a code file in a session is blocked once. Claude must first reply with 4 short facts:
+1. who imports or uses the file (for a new file: who will call it);
+2. which public functions or classes change (for a new file: that no existing file already does this);
+3. the data format, if any;
+4. your instruction, quoted (a helper agent quotes its delegated brief).
+
+Then it retries, and the edit goes through.
+- One block covers a whole file set: the target plus the other code files already changed in git, up to 15. The retry to any file of that set clears all of them.
+- Gated: code files (`.py`, `.ts`, `.cs`, `.sql`, `.sh` and similar). Never gated: Markdown, `docs/harness/**` and `.harness/**`. Helper agents are gated too.
+- Exempt by default: tests, snapshots, `generated/`, `dist/` and `build/`. The list is `"guard": {"exempt": [...]}` in `docs/harness/checks.json`. Migrations stay gated.
+- For files Claude will touch that are not changed yet, it gives their facts too, then runs `python tools/harness/hooks.py ack <file> ...` once.
+- To turn off only the gate: `"guard": {"exempt": ["**"]}`.
+
+The gate checks that the facts were given, not that they are true. Read them.
+
+**No skipping git hooks.** Commands that skip git hooks are blocked: `--no-verify` (or a shortening such as `--no-veri`), `-n` inside a `git commit` flag group such as `-am x -n`, and `-c core.hooksPath=...` or `--config-env core.hooksPath`. Claude fixes what the hook reports instead. This reads the command text, so it is best-effort; the deny rules are a second layer.
+
+**Protected configs.** Claude asks you before it edits lint and format configs (`.eslintrc*`, `eslint.config.*`, `.prettierrc*`, `ruff.toml`, `.flake8`, `mypy.ini`), `docs/harness/checks.json`, `.claude/settings*.json` and `tools/harness/**`. Limits: `bypassPermissions` mode skips ask rules, and a write through Bash or PowerShell skips both these rules and the fact gate.
+
+**Turning the hooks off.** Two profiles: `standard` (the default, everything on) and `off`. For a false block or an emergency, add `"env": {"HARNESS_HOOKS": "off"}` to `.claude/settings.local.json`; every harness hook then does nothing, the git check included. Never put it in the shared `.claude/settings.json`: it would turn the guards off for the whole team, and the audit flags it.
+
+### Session memory
+- At startup, resume, `/clear` and after compaction, a SessionStart hook gives Claude a short summary (at most 2,000 characters): the latest session's next exact action, an open workflow run, failing checks, and the `rule` lessons whose scope matches your changed files. Claude still reads the handover itself.
+- Before compaction a PreCompact hook writes `.harness/checkpoint.json` (branch, changed files, active run). The summary after compaction includes it.
+- Session records have "What worked", "What did not work and why" and "Not tried yet", so the next session does not repeat a failed attempt.
+- `/harness-workflow` suggests `/compact` at stage boundaries: after plan approval and before review.
+
 ### Lessons learned
 When something goes wrong (a bug fixed, a check failing three times, you correcting Claude), run `/harness-learn`. It writes one concrete rule to `docs/harness/LESSONS.md` with the paths it applies to. Every later task, plan and review reads the matching rules first.
 
-A lesson that repeats, or that a command can catch, is offered as a check in `checks.json` or a line in your policy, after your approval. Lessons are never deleted, only replaced by newer ones.
+Each lesson has a **Status** and a **Seen** count:
+- `rule` is binding. A lesson from your correction, a fixed bug or a review finding starts as a rule.
+- `hint` is advice. A lesson from Claude's own observation starts as a hint. A hint seen twice becomes a rule.
+- `superseded` is history. When you contradict a lesson it is marked superseded, never deleted.
+
+A rule seen twice, or one a command can catch, is offered as a check in `checks.json` or a line in your policy, after your approval. Older 7-column tables still validate; `/harness-learn` upgrades them to the new columns after your approval. At the end of a session `/harness-handover` offers candidate lessons as choices, and only the ones you approve are written.
 
 ### Three attempts, then stop
 The same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. After that Claude stops, marks the task blocked and tells you what it tried. You decide the next step.
@@ -238,9 +287,9 @@ The same failure gets at most 3 fix attempts, and the same review finding at mos
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v1.9.0
+  npx github:mgsm20101/harness#v1.10.0
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.harness-update/<date>/backup/`.
@@ -250,6 +299,7 @@ The same failure gets at most 3 fix attempts, and the same review finding at mos
 
   After the update, check `CLAUDE.fragment.md` for new lines to bring into your `CLAUDE.md`, then restart Claude Code. Delete `.harness-update/` when you are done, or keep it out of git.
 - **Remove.** Delete only the harness files you have checked (`.claude/skills/harness-*`, `.claude/agents/harness-*`, `tools/harness/`). Keep `docs/harness/` records if you want the history.
+- **Remove only the hooks.** In `.claude/settings.json` delete the two PreToolUse entries, the SessionStart entry and the PreCompact entry that run `tools/harness/hooks.py`, and the harness ask and deny rules. Then run `python tools/harness/validate.py --audit` to confirm they are gone.
 
 ## 12. Troubleshooting
 | Problem | Fix |
@@ -265,3 +315,5 @@ The same failure gets at most 3 fix attempts, and the same review finding at mos
 | `version.py`: "inconsistent versions" | Two version files disagree (for example package.json and a .csproj). Decide the right one and align them before releasing. |
 | Validator: "version already used" | Every release needs a new version; a withdrawn release keeps its number. |
 | Refinement loop keeps going | It stops after 5 rounds at most, or earlier if a round changes nothing, and explains what is left by type. Accept those types, ask for 1 to 3 extra rounds on the rest, or move them out of scope. |
+| An edit is blocked by the fact gate | Expected once per file set: Claude gives the 4 facts and retries. For many files not changed yet, it gives their facts and runs `python tools/harness/hooks.py ack <file> ...`. Exempt folders through `guard.exempt` in `checks.json`. |
+| A git command is blocked but skips no hooks | The check reads the command text and can be wrong. Rephrase the command, or set `HARNESS_HOOKS=off` in `.claude/settings.local.json` for that step and turn it back on after. |

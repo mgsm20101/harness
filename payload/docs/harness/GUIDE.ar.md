@@ -1,5 +1,5 @@
 # دليل استخدام الهارنس (عربي)
-النسخة 1.9 • English version: [GUIDE.en.md](GUIDE.en.md)
+النسخة 1.10 • English version: [GUIDE.en.md](GUIDE.en.md)
 
 ## 1. ما هو الهارنس؟
 الهارنس طريقة عمل منظمة تضيفها لأي مشروع تفتحه في Claude Code. مع الهارنس يحصل Claude على:
@@ -28,7 +28,7 @@
 الأمر الأول معاينة فقط. الثاني ينشئ الملفات ثم يشغّل الـ validator. للتثبيت مباشرة من repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Apply
 ```
 
 على Linux أو macOS استخدم: `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`
@@ -37,7 +37,7 @@
 
 الـ installer لا يكتب فوق أي ملف. لو وجد ملفاً موجوداً بمحتوى مختلف، لا يثبّت أي شيء ويذكر اسم الملف.
 
-**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.9.0`. سيسألك سؤالين:
+**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.10.0`. سيسألك سؤالين:
 1. الأداة: Claude Code أو Codex.
 2. المكان: هذا المشروع (الهارنس كاملاً)، أو الأداة نفسها لكل المشاريع (الـ skills المستقلة فقط).
 
@@ -114,6 +114,8 @@
 - يتوقف اللوب عندما لا تبقى مشكلة بدرجة critical أو high، أو بعد 5 لفات بحد أقصى، أو إذا لم تغيّر لفة شيئاً. تظهر لك سطر واحد عن كل لفة.
 - في النهاية يشرح لك دائماً نقاط الضعف المتبقية مقسمة حسب النوع (security، data، performance، testing، scope وغيرها): ما هي، وماذا يحدث لو بقيت، وكم يكلف إصلاحها.
 - تختار الأنواع التي تقبلها. والباقي تطلب له من 1 إلى 3 لفات إضافية تركز عليه وحده، أو تخرجه من النطاق. المشكلة الـ critical يُسأل عنها وحدها ولا تُقبل ضمن مجموعة.
+- في التعديل `major` يراجع critic ثانٍ (B) الخطة مرة واحدة بعد أن يرضى الأول. مشاكله الـ critical والـ high ترجع بعلامة `B-` وتشترك في نفس حد الـ 5 لفات. مرحلة المراجعة في التعديل `major` تعمل بنفس الطريقة.
+- في كل التصنيفات، اللفة التي تطرح نفس المشاكل (نفس الأماكن ونفس الأنواع) مثل اللفة السابقة تُعتبر متعثرة، ويتوقف اللوب.
 
 لا يُكتب أي كود في هذا السيناريو.
 
@@ -250,7 +252,8 @@
 | `tools/harness/validate.py`، `scan.py`، `check.py`، `evals.py` | أدوات الفحص |
 | `docs/harness/LESSONS.md` | الدروس المستفادة (`/harness-learn`)، ولا يُكتب فوقها عند التحديث |
 | `docs/harness/checks.json` | فحوص مشروعك لـ `check.py`، ولا يُكتب فوقها عند التحديث |
-| `docs/harness/settings.harness.json` | قواعد الصلاحيات والـ Stop hook لدمجها في `.claude/settings.json` |
+| `docs/harness/settings.harness.json` | قواعد الصلاحيات والـ hooks لدمجها في `.claude/settings.json` |
+| `.harness/` | حالة الـ hooks: حالة بوابة الحقائق ونقطة الحفظ قبل الـ compaction، ولا تضعه في git |
 | `docs/harness/evals/` | تجارب التقييم المسجّلة |
 
 الـ IDs بالشكل `FEAT-001` و `REQ-001` و `TASK-001` و `ADR-001` و `EVD-001` و `CLOSE-001` و `SES-001` و `DOC-001`، ولا يُعاد استخدامها أبداً.
@@ -294,8 +297,19 @@ python tools/harness/evals.py
 ```
 يعرض نسبة نجاح تجارب التقييم المسجّلة في `docs/harness/evals/`، لكل نسخة من الهارنس ولكل سيناريو. طريقة التسجيل في قسم "How to record a run" داخل `WORKFLOW-EVALS.md`.
 
+```powershell
+python tools/harness/validate.py --audit
+```
+فحص read-only لإعداداتك في إعدادات المشروع والإعدادات المحلية وإعدادات المستخدم:
+- **الوجود:** hooks الهارنس، وفحوص stop في `checks.json`، وقاعدة deny لـ `--no-verify`، وقاعدة ask لـ `tools/harness/**`، وسجل جلسة.
+- **الأمان:** `defaultMode` بقيمة `bypassPermissions` أو `dontAsk`، والسماح بـ `Bash(*)`، و `HARNESS_HOOKS=off` محفوظ في `.claude/settings.json` المشترك، ونصوص تشبه الأسرار في `CLAUDE.md` أو `AGENTS.md` أو الإعدادات. السر يُذكر كـ file:line واسم النمط فقط، ولا تُطبع قيمته أبداً.
+- **معلومة:** الـ hooks الأخرى التي ليست من الهارنس.
+- أهم 3 إجراءات.
+
+`--json` يعطي نفس البيانات للأدوات، و `--home DIR` يحدد مكان إعدادات المستخدم. يرجع exit code 1 فقط عند وجود مشكلة أمان. يشغّله `/harness-status` و `/harness-start`.
+
 ### الفحص التلقائي وقواعد الأمان (Claude Code)
-ملف `docs/harness/settings.harness.json` فيه شيئان. شغّل `/harness-start` ووافق على دمجه في `.claude/settings.json`، وإعداداتك الحالية تبقى كما هي.
+ملف `docs/harness/settings.harness.json` فيه قواعد الصلاحيات والـ hooks. شغّل `/harness-start` ووافق على دمجه في `.claude/settings.json`، وإعداداتك الحالية تبقى كما هي.
 - **Stop hook:** قبل أن ينهي Claude شغله يشغّل `check.py`. لو فشل فحص، يصل الخطأ إلى Claude فيصلحه أولاً. بعد 3 محاولات فاشلة في نفس الرسالة يتوقف ويبلغك، بدل أن يدور في حلقة.
 - **قواعد الصلاحيات:**
   - ممنوع: `rm -rf`، والـ force push، و `git reset --hard`، وقراءة ملفات `.env` و `secrets/` والمفاتيح.
@@ -304,12 +318,47 @@ python tools/harness/evals.py
 
 القواعد ليست sandbox. للشغل الخطير استخدم container أو devcontainer أو جلسة سحابية. Codex يأخذ نفس القواعد كنص في AGENTS.md.
 
+### حراسة قبل التعديل (Claude Code)
+`tools/harness/hooks.py` يعمل كـ hooks من نفس الإعدادات. تشغيل Python مع كل تعديل أو أمر shell يأخذ وقتاً بسيطاً.
+
+**بوابة الحقائق (fact gate).** أول تعديل لملف كود في الجلسة يُمنع مرة واحدة. على Claude أن يرد أولاً بـ 4 حقائق قصيرة:
+1. من يستورد الملف أو يستخدمه (للملف الجديد: من سيستدعيه)؛
+2. أي functions أو classes عامة تتغير (للملف الجديد: أنه لا يوجد ملف آخر يقوم بنفس الدور)؛
+3. شكل البيانات، إن وُجد؛
+4. تعليماتك منقولة نصاً (الـ agent المساعد ينقل الـ brief الذي استلمه).
+
+بعدها يعيد المحاولة فيمر التعديل.
+- المنع الواحد يغطي مجموعة ملفات كاملة: الملف المستهدف مع ملفات الكود الأخرى المتغيرة في git، حتى 15 ملفاً. إعادة المحاولة على أي ملف في المجموعة تفتحها كلها.
+- ما يخضع للبوابة: ملفات الكود (`.py` و `.ts` و `.cs` و `.sql` و `.sh` وما يشبهها). لا تخضع لها أبداً: ملفات Markdown و `docs/harness/**` و `.harness/**`. الـ agents المساعدة تخضع لها أيضاً.
+- المستثنى افتراضياً: الاختبارات والـ snapshots و `generated/` و `dist/` و `build/`. القائمة في `"guard": {"exempt": [...]}` داخل `docs/harness/checks.json`. الـ migrations تبقى خاضعة للبوابة.
+- للملفات التي سيعدلها Claude ولم تتغير بعد، يذكر حقائقها أيضاً ثم ينفذ مرة واحدة `python tools/harness/hooks.py ack <file> ...`.
+- لإيقاف البوابة وحدها: `"guard": {"exempt": ["**"]}`.
+
+البوابة تتأكد أن الحقائق قيلت، لا أنها صحيحة. اقرأها.
+
+**ممنوع تخطي git hooks.** الأوامر التي تتخطى الـ git hooks تُمنع: `--no-verify` (أو اختصار له مثل `--no-veri`)، و `-n` داخل مجموعة flags لـ `git commit` مثل `-am x -n`، و `-c core.hooksPath=...` أو `--config-env core.hooksPath`. يصلح Claude ما يبلّغ عنه الـ hook بدلاً من ذلك. هذا الفحص يقرأ نص الأمر فقط، فهو best-effort، وقواعد الـ deny طبقة ثانية.
+
+**إعدادات محمية.** يسألك Claude قبل تعديل إعدادات الـ lint والتنسيق (`.eslintrc*` و `eslint.config.*` و `.prettierrc*` و `ruff.toml` و `.flake8` و `mypy.ini`)، و `docs/harness/checks.json`، و `.claude/settings*.json`، و `tools/harness/**`. الحدود: وضع `bypassPermissions` يتخطى قواعد ask، والكتابة عن طريق Bash أو PowerShell تتخطى هذه القواعد وبوابة الحقائق معاً.
+
+**إيقاف الـ hooks.** يوجد وضعان: `standard` (الافتراضي، كل شيء يعمل) و `off`. عند منع خاطئ أو حالة طارئة، أضف `"env": {"HARNESS_HOOKS": "off"}` إلى `.claude/settings.local.json`، فتتوقف كل hooks الهارنس بما فيها فحص git. لا تضعه أبداً في `.claude/settings.json` المشترك: سيوقف الحراسة للفريق كله، والـ audit ينبّه عليه.
+
+### ذاكرة الجلسة
+- عند البداية والاستئناف و `/clear` وبعد الـ compaction، يعطي SessionStart hook لـ Claude ملخصاً قصيراً (2000 حرف كحد أقصى): الخطوة التالية بالضبط من آخر جلسة، وأي workflow run مفتوح، والفحوص الفاشلة، والدروس بحالة `rule` التي يطابق نطاقها الملفات المتغيرة. Claude يظل يقرأ سجل التسليم بنفسه.
+- قبل الـ compaction يكتب PreCompact hook ملف `.harness/checkpoint.json` (الـ branch، والملفات المتغيرة، والـ run النشط)، والملخص بعد الـ compaction يتضمنه.
+- سجل الجلسة فيه "ما نجح"، و"ما لم ينجح ولماذا"، و"ما لم يُجرَّب بعد"، حتى لا تكرر الجلسة التالية محاولة فاشلة.
+- يقترح `/harness-workflow` تنفيذ `/compact` عند حدود المراحل: بعد اعتماد الخطة وقبل المراجعة.
+
 ### الدروس المستفادة
 عندما يحصل خطأ، شغّل `/harness-learn`. أمثلة: bug اتصلّح، أو فحص فشل 3 مرات، أو صحّحت لـ Claude حاجة.
 - يكتب قاعدة واحدة واضحة في `docs/harness/LESSONS.md`، ومعها المسارات التي تنطبق عليها.
 - كل مهمة وخطة ومراجعة بعد ذلك تقرأ القواعد المطابقة أولاً.
-- الدرس الذي يتكرر، أو الذي يمكن لأمر أن يكتشفه، يُقترح تحويله إلى فحص في `checks.json` أو سطر في الـ policy، بعد موافقتك.
-- الدروس لا تُحذف، بل تُستبدل بدروس أحدث.
+
+لكل درس **Status** وعدد مرات ظهور **Seen**:
+- `rule` ملزم. الدرس الناتج عن تصحيحك أو bug اتصلّح أو ملاحظة مراجعة يبدأ كـ rule.
+- `hint` نصيحة. الدرس الناتج عن ملاحظة Claude نفسه يبدأ كـ hint. الـ hint الذي يظهر مرتين يصبح rule.
+- `superseded` تاريخ. لو ناقضت درساً يُعلَّم superseded ولا يُحذف أبداً.
+
+الـ rule الذي يظهر مرتين، أو الذي يمكن لأمر أن يكتشفه، يُقترح تحويله إلى فحص في `checks.json` أو سطر في الـ policy، بعد موافقتك. الجداول القديمة ذات الـ 7 أعمدة ما زالت مقبولة، و `/harness-learn` يرقّيها للأعمدة الجديدة بعد موافقتك. في نهاية الجلسة يعرض `/harness-handover` دروساً مقترحة كاختيارات، ولا يُكتب إلا ما توافق عليه.
 
 ### ثلاث محاولات ثم توقف
 نفس الخطأ له 3 محاولات إصلاح كحد أقصى، ونفس ملاحظة المراجعة لها 3 لفات كحد أقصى. بعدها يتوقف Claude، ويعلّم المهمة `blocked`، ويقول لك ماذا جرّب، وأنت تقرر الخطوة التالية.
@@ -325,9 +374,9 @@ python tools/harness/evals.py
 ## 11. تحديث الهارنس وإزالته
 - **التحديث.** اعمل commit لشغلك أولاً. بعدها نفّذ نفس أمر npx داخل المشروع، وهو سيكتشف أن الهارنس موجود ويتحول إلى وضع التحديث:
   ```powershell
-  npx github:mgsm20101/harness#v1.9.0
+  npx github:mgsm20101/harness#v1.10.0
   ```
-  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Update -Apply`)
+  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Update -Apply`)
 
   يعرض عليك الخطة أولاً: الملفات الجديدة، والملفات التي سيحدّثها، والملفات التي سيتركها كما هي. بعد ذلك:
   - ملفات الهارنس التي لم تعدّلها تُستبدل، وتُحفظ النسخة القديمة في `.harness-update/<date>/backup/`.
@@ -337,6 +386,7 @@ python tools/harness/evals.py
 
   بعد التحديث، راجع `CLAUDE.fragment.md` لترى السطور الجديدة وتضيفها إلى `CLAUDE.md`، ثم أعد تشغيل Claude Code. عند الانتهاء احذف `.harness-update/` أو استبعده من git.
 - **الإزالة.** احذف فقط ملفات الهارنس التي راجعتها: `.claude/skills/harness-*` و `.claude/agents/harness-*` و `tools/harness/`. احتفظ بسجلات `docs/harness/` لو أردت الاحتفاظ بالتاريخ.
+- **إزالة الـ hooks فقط.** في `.claude/settings.json` احذف الـ PreToolUse entries الاثنين، والـ SessionStart entry، والـ PreCompact entry التي تشغّل `tools/harness/hooks.py`، وقواعد ask و deny الخاصة بالهارنس. بعدها شغّل `python tools/harness/validate.py --audit` لتتأكد أنها أُزيلت.
 
 ## 12. حل المشاكل
 | المشكلة | الحل |
@@ -352,3 +402,5 @@ python tools/harness/evals.py
 | `version.py` يقول "inconsistent versions" | ملفا إصدار مختلفان (مثلاً package.json و .csproj). حدد الصحيح ووحّدهما قبل الإصدار |
 | الـ validator يقول "version already used" | كل إصدار يحتاج رقماً جديداً، والإصدار المسحوب يحتفظ برقمه |
 | لوب التحسين مستمر | يتوقف بعد 5 لفات بحد أقصى، أو قبلها لو لفة لم تغيّر شيئاً، ويشرح المتبقي حسب النوع. اقبل هذه الأنواع، أو اطلب من 1 إلى 3 لفات إضافية للباقي، أو أخرجه من النطاق |
+| تعديل مُنع بسبب بوابة الحقائق | متوقع مرة لكل مجموعة ملفات: يذكر Claude الحقائق الأربع ويعيد المحاولة. للملفات الكثيرة التي لم تتغير بعد، يذكر حقائقها وينفذ `python tools/harness/hooks.py ack <file> ...`. استثنِ فولدرات عن طريق `guard.exempt` في `checks.json` |
+| أمر git مُنع وهو لا يتخطى أي hook | الفحص يقرأ نص الأمر وقد يخطئ. أعد صياغة الأمر، أو ضع `HARNESS_HOOKS=off` في `.claude/settings.local.json` لهذه الخطوة ثم أعده بعدها |

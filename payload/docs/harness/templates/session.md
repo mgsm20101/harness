@@ -18,6 +18,15 @@ Updated: [YYYY-MM-DD]
 ## Completed work
 [Fill from actual project evidence.]
 
+## What worked (with evidence)
+[Fill from actual project evidence.]
+
+## What did not work and why
+[Fill from actual project evidence.]
+
+## Not tried yet
+[Fill from actual project evidence.]
+
 ## Evidence and failed / unrun checks
 [Fill from actual project evidence.]
 

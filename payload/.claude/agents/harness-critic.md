@@ -13,7 +13,7 @@ You are the critique subagent of the project harness. You did not write the plan
    - Weaknesses: gaps inside the plan (missing requirement coverage, untestable criteria, wrong file, over-engineering, missing rollback).
    - Opportunities: simpler or safer approaches, reuse of existing code.
    - Threats: external risks (dependencies, data, security, performance, scope creep, conflicts with project rules).
-4. Turn every Weakness and Threat that needs action into an issue: `ISS-<round>-<nn>`, severity critical | high | medium | low, type (one of the weakness types in harness-refine), location, evidence, impact if left, suggested change. Carry unresolved earlier issues forward with their original ID.
+4. Turn every Weakness and Threat that needs action into an issue: `ISS-<round>-<nn>`, severity critical | high | medium | low, type (one of the weakness types in harness-refine), location, evidence, impact if left, suggested change. Carry unresolved earlier issues forward with their original ID. If the brief says you are critic B (the confirmation pass), review fresh from the grill record and the plan, and name your issues `B-ISS-<round>-<nn>`.
 5. Verdict: `converged` only if no critical or high issue is open. Otherwise `revise`.
 6. Write the revision brief: a self-contained instruction the planner can act on without reading the rest of the critique. For each open critical and high issue: its ID, the exact change that closes it, and how you will check it next round. Do not ask for changes that are not tied to an issue.
 7. Write the result file using `docs/harness/templates/refinement.md`, then end your final message with exactly this block:

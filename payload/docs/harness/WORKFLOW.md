@@ -28,7 +28,7 @@ Classify every request at start, confirm it during grill, and record `class` in 
 
 | Class | What it is | Grill | Refine rounds | ADR | Review | Version bump |
 |---|---|---|---|---|---|---|
-| `major` | breaking change: removed or renamed public API, command, config key, data format or behaviour users rely on; a required migration | full | up to 5 | required | full two-pass | MAJOR (x.0.0) |
+| `major` | breaking change: removed or renamed public API, command, config key, data format or behaviour users rely on; a required migration | full | up to 5, plus one second-critic (B) pass after convergence | required | full two-pass, plus one second-critic (B) pass | MAJOR (x.0.0) |
 | `feature` | new capability, backward compatible | full | up to 5 | when a costly decision is made | full two-pass | MINOR (x.y.0) |
 | `small` | bug fix, small function, internal refactor, performance or text fix with no new capability | focused | 1 | no | focused on the diff | PATCH (x.y.z) |
 | `chore` | docs, tests, tooling or process only; nothing shipped changes | focused or skipped | 0 | no | light | none (rides with the next release) |
@@ -38,9 +38,11 @@ Rules:
 - When in doubt between two classes, take the larger one. Downgrading needs the user's agreement.
 - Re-check the class against the real diff before release. A change classified `small` that turns out to break compatibility is escalated to the user and reclassified; it is never shipped as a patch silently.
 - One release takes the largest class among the closed features it contains.
+- Second critic (`major` only): after critic A converges, a separate critic B reviews once. B's critical or high issues re-enter the loop with the prefix `B-` and share the same 5-round limit. The `major` review stage uses the same pattern.
+- Stall detection applies to every class: a round whose issues have the same locations and types as the previous round (IDs are ignored) stops the loop, and the remaining weaknesses go to the user.
 Bug: report (harness-bug) → start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close → learn (harness-learn).
 
-Limits: the same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. Then the task is `blocked` and the user decides. Every task starts by reading the matching rules in LESSONS.md. `tools/harness/check.py` runs the project checks listed in `checks.json`; in Claude Code a Stop hook can run it before every finish.
+Limits: the same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. Then the task is `blocked` and the user decides. Every task starts by reading the matching rules in LESSONS.md. `tools/harness/check.py` runs the project checks listed in `checks.json`; in Claude Code a Stop hook can run it before every finish. In Claude Code, `tools/harness/hooks.py` also gates the first edit of each code file set until the facts are stated, blocks git hook bypasses, and injects session memory at start; suggest `/compact` after plan approval and before review.
 
 ## Orchestrator and subagents
 The main Claude Code session running harness-workflow is the orchestrator. Subagents cannot start subagents, so coordination never moves into one. Stages are delegated to `.claude/agents/harness-explorer`, `harness-planner`, `harness-critic`, `harness-implementer` and `harness-reviewer`. Each writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends its reply with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the result file, and marks the stage blocked if both are missing; it never assumes a silent subagent succeeded. Without subagent support the orchestrator runs the same procedure inline and labels it. Amend existing spec/tasks only as needed; do not force a new feature specification for a small regression.

@@ -19,12 +19,15 @@ Round limit by change class (WORKFLOW.md): `major` and `feature` at most **5 rou
    - open issues `ISS-<round>-<nn>`, each with a severity and a weakness type (see "Weakness types");
    - a **revision brief**: a ready-to-use instruction for the planner that lists each open critical and high issue with the exact change that closes it and how the critic will check it next round.
 3. **Decide**
-   - `converged` (no critical or high issue open) → go to Finish.
+   - `converged` (no critical or high issue open) → for `major`, run the **confirmation pass** below once; otherwise go to Finish.
    - round limit reached → go to Finish.
-   - stall: the open critical/high set is the same as last round → go to Finish and say the loop is stuck and why. Do not repeat a round that changes nothing.
+   - stall (any class): the open critical/high issues point at the same locations with the same types as last round, whatever their IDs → go to Finish and say the loop is stuck and why. Do not repeat a round that changes nothing.
    - otherwise → Revise.
 4. **Revise** — harness-planner receives the revision brief and the critique result file. It updates the plan and states for each issue: addressed (and where), or rejected with a reason. Rejected critical/high issues, and any issue whose fix depends on a business decision, go to the user through harness-grill (critique follow-up depth, record `grill-<round>.md`); do not loop on them silently or let the planner guess.
 5. Return to step 2 with round + 1. The critic re-checks every earlier issue as well as the new plan.
+
+## Confirmation pass (`major` only)
+When critic A says converged, start a second harness-critic (critic B) with a fresh brief: the grill record and the current plan, not A's critiques. B reviews once. Its critical or high issues use the prefix `B-` (`B-ISS-<round>-<nn>`) and go back into the loop as a normal revision. Rounds used by B count toward the same limit. B runs again only after A converges again. If B finds no critical or high issue, go to Finish.
 
 Tell the user one line per round: `Round n/limit: open critical x, high y, medium z, low w; resolved: IDs`.
 
