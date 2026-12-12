@@ -1,6 +1,36 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.9.0] - 2026-12-10
+Class: feature.
+### Added
+- `tools/harness/check.py` runs the project's own checks from `docs/harness/checks.json`:
+  - no shell, with a timeout, and the tail of each failure;
+  - exit 2 on failure;
+  - `--hook` mode for a Claude Code Stop hook: Claude fixes a failure before finishing, stops after 3 failed attempts in one turn, and skips the run when nothing changed since the last pass.
+- `docs/harness/settings.harness.json`:
+  - permission rules: deny destructive git and `rm -rf` commands and reading secrets; ask before push and deploy;
+  - the Stop hook;
+  - harness-start merges it into `.claude/settings.json` only after approval, keeping existing settings.
+- `/harness-learn` and `docs/harness/LESSONS.md`:
+  - lessons learned (`L-NNN`) are read by start, workflow, plan and review;
+  - a lesson is promoted to a check or a policy rule after approval;
+  - validate.py checks the table and `checks.json`.
+- A 3-attempt limit for the same failure in harness-implement and harness-workflow (3 rounds for the same review finding); then the task is blocked and the user decides.
+- Evaluation:
+  - `templates/eval-run.md`;
+  - `tools/harness/evals.py` (pass rate per harness version and scenario);
+  - "How to record a run" and new scenarios in WORKFLOW-EVALS.md.
+### Changed
+- Plan refinement (harness-refine), based on real use of a "one tool plans, another reviews and writes a fix prompt" loop:
+  - up to 5 rounds for `major` and `feature` (was 3); the loop also stops when a round changes nothing;
+  - harness-critic gives each issue a weakness type and impact, and writes a revision brief the planner applies;
+  - at the end the remaining weaknesses are always explained by type; the user accepts types, asks for 1-3 extra rounds on the rest, or moves them out of scope; a critical issue is decided on its own.
+- harness-understand proposes `checks.json` from the observed commands.
+- harness-bug and harness-review suggest `/harness-learn`.
+- `CLAUDE.fragment.md` carries the lessons, checks, attempt limit and safety rules as text for tools without hooks.
+- An update never overwrites `LESSONS.md` or `checks.json`.
+
 ## [1.8.0] - 2026-12-10
 Class: feature.
 ### Added

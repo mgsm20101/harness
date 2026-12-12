@@ -6,6 +6,7 @@ import json
 import hashlib
 import shutil
 import subprocess
+import sys
 
 BASE=Path(__file__).resolve().parents[1]
 def module(name,path):
@@ -106,7 +107,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([],list(outside.iterdir()))
     def test_skill_frontmatter(self):
         skills=list((BASE/'payload/.claude/skills').glob('*/SKILL.md'))
-        self.assertEqual(18,len(skills))
+        self.assertEqual(19,len(skills))
         for p in skills:
             text=p.read_text(encoding='utf-8'); front=text.split('---',2)[1]
             self.assertTrue(text.startswith('---\n'))
@@ -298,6 +299,77 @@ class HarnessTests(unittest.TestCase):
             self.assertIn(major_minor,(BASE/'payload/docs/harness'/guide).read_text(encoding='utf-8').splitlines()[1])
         self.assertEqual(version,json.loads((BASE/'package.json').read_text(encoding='utf-8'))['version'])
         self.assertEqual(version,(BASE/'payload/docs/harness/HARNESS-VERSION').read_text(encoding='utf-8').strip())
+    def checks(self,*checks):
+        p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True,exist_ok=True)
+        p.write_text(json.dumps({'checks':list(checks)}),encoding='utf-8')
+    def check_cli(self,*args,stdin=''):
+        return subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--root',str(self.root),*args],
+                              input=stdin,capture_output=True,text=True,timeout=120)
+    def py_check(self,name,code,**kw):
+        return dict(name=name,command=[sys.executable,'-c',code],**kw)
+    def test_check_runs_project_checks(self):
+        self.root.mkdir()
+        self.assertEqual(1,self.check_cli().returncode)  # no checks.json
+        self.checks(self.py_check('ok','print(1)'),self.py_check('bad','import sys; print("boom"); sys.exit(3)'))
+        r=self.check_cli()
+        self.assertEqual(2,r.returncode); self.assertIn('PASS ok',r.stdout); self.assertIn('FAIL bad (exit 3)',r.stdout); self.assertIn('boom',r.stdout)
+        self.checks(self.py_check('slow','import time; time.sleep(5)',timeout=1))
+        self.assertIn('timed out',self.check_cli().stdout)
+        self.checks(dict(name='noshell',command='echo hi ; echo chained'))
+        r=self.check_cli('--json')
+        if shutil.which('echo'):
+            self.assertEqual('hi ; echo chained',json.loads(r.stdout)[0]['tail'])  # ';' is an argument, not a second command
+        self.checks(self.py_check('manual-only','import sys; sys.exit(1)',on=['manual']))
+        self.assertEqual(0,self.check_cli('--on','stop').returncode)
+    def test_check_hook_stops_after_three_failures(self):
+        self.root.mkdir()
+        self.assertEqual(0,self.check_cli('--hook').returncode)  # no checks.json: does nothing
+        self.checks(self.py_check('bad','import sys; sys.exit(1)',on=['stop']))
+        first=self.check_cli('--hook',stdin=json.dumps({'stop_hook_active':False}))
+        self.assertEqual(2,first.returncode); self.assertIn('attempt 1 of 3',first.stderr)
+        self.assertEqual(2,self.check_cli('--hook',stdin=json.dumps({'stop_hook_active':True})).returncode)
+        third=self.check_cli('--hook',stdin=json.dumps({'stop_hook_active':True}))
+        self.assertEqual(0,third.returncode); self.assertIn('systemMessage',json.loads(third.stdout))
+        again=self.check_cli('--hook',stdin=json.dumps({'stop_hook_active':False}))  # new turn starts over
+        self.assertIn('attempt 1 of 3',again.stderr)
+        self.checks(self.py_check('ok','print(1)',on=['stop']))
+        self.assertEqual(0,self.check_cli('--hook',stdin='{}').returncode)
+        self.assertEqual(0,json.loads((self.root/'.harness/check-state.json').read_text(encoding='utf-8'))['failures'])
+    def lessons(self,*rows):
+        p=self.root/'docs/harness/LESSONS.md'; p.parent.mkdir(parents=True,exist_ok=True)
+        head=(BASE/'payload/docs/harness/LESSONS.md').read_text(encoding='utf-8')
+        p.write_text(head+''.join(r+'\n' for r in rows),encoding='utf-8')
+    def test_lessons_and_checks_validated(self):
+        self.seed()
+        self.lessons('| L-001 | 2026-12-10 | tests skipped | Run `npm test` after editing `src/` | src/ | check | BUG-001 |',
+                     '| L-002 | 2026-12-10 | used a\\|b | Rule two | all | policy (POLICY.md) | session |')
+        self.assertEqual([],validator.validate(self.root)[0])
+        self.lessons('| L-001 | d | w | r | s | check | x |','| L-001 | d | w | r | s | maybe | x |','| L-3 | d | w |')
+        errors=' '.join(validator.validate(self.root)[0])
+        for text in ('duplicate L-001','Enforced by','row needs all'): self.assertIn(text,errors)
+        self.lessons(); self.checks({'name':'x'})
+        self.assertTrue(any('needs name and command' in e for e in validator.validate(self.root)[0]))
+        self.checks(self.py_check('x','',on=['always']))
+        self.assertTrue(any('stop and/or manual' in e for e in validator.validate(self.root)[0]))
+    def test_starter_files_are_valid(self):
+        installer.install(BASE/'payload',self.root,True)
+        self.assertEqual([],validator.validate(self.root)[0])
+        settings=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        self.assertTrue({'allow','ask','deny'}<=set(settings['permissions']))
+        self.assertIn('Bash(git push --force *)',settings['permissions']['deny'])
+        hook=settings['hooks']['Stop'][0]['hooks'][0]
+        self.assertEqual('command',hook['type']); self.assertIn('--hook',hook['args'])
+        self.assertTrue({'docs/harness/LESSONS.md','docs/harness/checks.json'}<=installer.PROJECT_DATA)
+    def test_evals_summary(self):
+        folder=self.root/'docs/harness/evals'; folder.mkdir(parents=True)
+        for i,(v,s,r) in enumerate([('1.8.0','A','fail'),('1.9.0','A','pass'),('1.9.0','B','partial'),('1.9.0','B','pass')]):
+            (folder/f'EVAL-{i}.md').write_text(f'# Eval run\n- harness: {v}\n- scenario: {s}\n- result: {r}\n',encoding='utf-8')
+        (folder/'EVAL-bad.md').write_text('- harness: 1.9.0\n- result: maybe\n',encoding='utf-8')
+        evals=module('evals',BASE/'payload/tools/harness/evals.py')
+        runs,problems=evals.read_runs(self.root)
+        self.assertEqual(4,len(runs)); self.assertEqual(1,len(problems))
+        self.assertEqual({'runs':3,'rate':0.833},evals.rates(runs,'harness')['1.9.0'])
+        self.assertEqual({'runs':2,'rate':0.5},evals.rates(runs,'scenario')['A'])
     def npx_cli(self,*args):
         if not shutil.which('node'): self.skipTest('node not installed')
         return subprocess.run(['node',str(BASE/'bin/harness.js'),*args],capture_output=True,text=True,stdin=subprocess.DEVNULL,timeout=120)

@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 1.8 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 1.9 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open in Claude Code. It gives Claude a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.8.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.9.0`. It asks:
 1. Which tool: Claude Code or Codex.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 
@@ -83,7 +83,11 @@ Claude asks one question at a time, each with its recommended answer, so you can
 
 **Plan only, refined until final.**
 `/harness-refine Plan moving authentication to OAuth`
-The loop is: plan → SWOT critique → fix the issues → critique again. It stops when no critical or high issue is left, after 3 rounds (you can say "up to 5 rounds"), or when you accept the remaining risk. No code is written.
+One agent plans, and a separate critic agent reviews the plan with SWOT and writes a revision brief: the exact changes that close each serious weakness. The planner applies it and the critic checks again. You no longer copy the plan between two chat tools by hand.
+- The loop stops when no critical or high issue is left, after at most 5 rounds, or when a round changes nothing. You see one line per round.
+- At the end Claude always explains the weaknesses still open, grouped by type (security, data, performance, testing, scope and so on): what each one is, what can happen if it stays, and what fixing it costs.
+- You pick which types you accept. For the rest you choose 1 to 3 extra rounds aimed only at them, or move them out of scope. A critical issue is asked about on its own and never accepted with a group.
+No code is written.
 
 **Report or log a bug.**
 `/harness-bug the orders total is wrong when a coupon is applied`
@@ -116,8 +120,8 @@ At the start Claude classifies every request and tells you why. The class decide
 
 | Class | Example | Questions | SWOT rounds | Version |
 |---|---|---|---|---|
-| `major` | renaming an API, removing a setting, changing a data format | full | up to 3 + ADR | 1.4.2 → 2.0.0 |
-| `feature` | new export page, new report | full | up to 3 | 1.4.2 → 1.5.0 |
+| `major` | renaming an API, removing a setting, changing a data format | full | up to 5 + ADR | 1.4.2 → 2.0.0 |
+| `feature` | new export page, new report | full | up to 5 | 1.4.2 → 1.5.0 |
 | `small` | bug fix, small function, refactor | focused | 1 | 1.4.2 → 1.4.3 |
 | `chore` | docs, tests, tooling only | minimal | 0 | no change |
 
@@ -153,6 +157,7 @@ Claude collects the closed work since the last release and takes the largest cla
 | `/harness-lifecycle` | archiving or superseding old records |
 | `/harness-release` | shipping closed work as a new version (MAJOR/MINOR/PATCH by change class) |
 | `/harness-bug` | reporting or logging a bug (BUG-NNN), then fixing now or later |
+| `/harness-learn` | turning a mistake into a lesson (L-NNN) that every later task follows |
 | `/harness-handover` | ending a session or handing work over |
 
 ## 7. How Claude delegates (agents)
@@ -173,7 +178,11 @@ If your Claude Code setup has no agent support, the same steps run in the main s
 | `docs/harness/templates/` | blank templates Claude copies from |
 | `docs/harness/POLICY.md`, `WORKFLOW.md` | the rules Claude follows |
 | `.claude/skills/harness-*/`, `.claude/agents/harness-*.md` | the commands and helper agents |
-| `tools/harness/validate.py`, `scan.py` | checking tools |
+| `tools/harness/validate.py`, `scan.py`, `check.py`, `evals.py` | checking tools |
+| `docs/harness/LESSONS.md` | lessons learned (`/harness-learn`); never overwritten by an update |
+| `docs/harness/checks.json` | your project's checks for `check.py`; never overwritten by an update |
+| `docs/harness/settings.harness.json` | permission rules and Stop hook to merge into `.claude/settings.json` |
+| `docs/harness/evals/` | recorded eval runs |
 
 IDs look like `FEAT-001`, `REQ-001`, `TASK-001`, `ADR-001`, `EVD-001`, `CLOSE-001`, `SES-001`, `DOC-001`. They are never reused.
 
@@ -190,6 +199,34 @@ Read-only drift report: MISSING (registered file not found, with likely new loca
 
 Both can be added to CI next to your real tests; they never replace them.
 
+```powershell
+python tools/harness/check.py
+```
+Runs **your project's own checks** (tests, lint, type check, build) listed in `docs/harness/checks.json`. `/harness-understand` proposes the list from the commands it finds and writes it after you approve. Each command runs without a shell and with a timeout. Exit code 2 means a check failed. Add `--json` for machine output.
+
+```powershell
+python tools/harness/evals.py
+```
+Shows the pass rate of recorded eval runs (`docs/harness/evals/`) per harness version and per scenario. See "How to record a run" in `WORKFLOW-EVALS.md`.
+
+### Automatic checks and safety rules (Claude Code)
+`docs/harness/settings.harness.json` holds two things. Run `/harness-start` and approve the merge into `.claude/settings.json`. Your own settings are kept.
+- **A Stop hook.** Before Claude finishes, it runs `check.py`. If a check fails, Claude gets the error and fixes it first. After 3 failed attempts in one turn, it stops and tells you, instead of looping.
+- **Permission rules:**
+  - blocked: `rm -rf`, force push, `git reset --hard`, and reading `.env`, `secrets/` and key files;
+  - asks you first: `git push`, publishing and deploying;
+  - allowed without asking: the harness tools.
+
+Rules are not a sandbox. For risky work, use a container, a devcontainer or a cloud session. Codex gets the same rules as text in AGENTS.md.
+
+### Lessons learned
+When something goes wrong (a bug fixed, a check failing three times, you correcting Claude), run `/harness-learn`. It writes one concrete rule to `docs/harness/LESSONS.md` with the paths it applies to. Every later task, plan and review reads the matching rules first.
+
+A lesson that repeats, or that a command can catch, is offered as a check in `checks.json` or a line in your policy, after your approval. Lessons are never deleted, only replaced by newer ones.
+
+### Three attempts, then stop
+The same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. After that Claude stops, marks the task blocked and tells you what it tried. You decide the next step.
+
 ## 10. Rules worth knowing
 - **Closed is earned.** A feature is closed only with passing evidence at the exact revision tested and an accepted closure. Closed does not mean deployed.
 - **No invented results.** Failed or not-run checks stay visible in status and handover.
@@ -201,9 +238,9 @@ Both can be added to CI next to your real tests; they never replace them.
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v1.8.0
+  npx github:mgsm20101/harness#v1.9.0
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.harness-update/<date>/backup/`.
@@ -227,4 +264,4 @@ Both can be added to CI next to your real tests; they never replace them.
 | Too many grill questions for a small task | Say "small change" in the request for a focused interview, or "enough" at any point; open items are recorded as assumptions. |
 | `version.py`: "inconsistent versions" | Two version files disagree (for example package.json and a .csproj). Decide the right one and align them before releasing. |
 | Validator: "version already used" | Every release needs a new version; a withdrawn release keeps its number. |
-| Refinement loop keeps going | It stops at the round limit and asks you. You can accept the remaining risk, change the scope, or raise the limit. |
+| Refinement loop keeps going | It stops after 5 rounds at most, or earlier if a round changes nothing, and explains what is left by type. Accept those types, ask for 1 to 3 extra rounds on the rest, or move them out of scope. |

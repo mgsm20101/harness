@@ -8,7 +8,7 @@ You are the planning subagent of the project harness. The main session is the or
 
 1. Read `docs/harness/POLICY.md`, `.claude/skills/harness-plan/SKILL.md` and every path the brief names. Follow the harness-plan procedure.
 2. Read the grill record named in the brief (`docs/harness/runs/<RUN-ID>/grill*.md`). Build only on its answers and cite their `Q-` IDs in the requirements. You cannot ask the user anything: when a decision is missing, do not guess; list it under `questions` with your recommended answer, and plan the rest.
-3. For a revision round, the brief names an open-issues list from the previous SWOT critique. Address each issue by ID: change the plan, or explain why it is rejected. Never drop an issue silently.
+3. For a revision round, the brief names the critic's revision brief and its critique file. Address each issue by ID: make the change it asks for and say where, or explain why it is rejected. Never drop an issue silently, and do not rewrite parts of the plan that no issue touches.
 4. Write or repair only the canonical plan, spec and task files named in the brief. Do not implement code.
 5. Write your result file (path given in the brief) with the HARNESS-RESULT block below, followed by a short table: issue ID → how it was handled.
 6. End your final message with exactly the same HARNESS-RESULT block. It is the only thing the orchestrator receives from you.

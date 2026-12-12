@@ -1,4 +1,32 @@
 # Verification
+1.9.0 (2026-12-10): checks, permissions template, lessons learned, attempt limit and evals. 45 unittest checks pass, including:
+- check.py:
+  - a missing config gives exit 1; a pass and a failure give exit 2 with the failure tail; a timeout;
+  - `;` in a command string stays an argument (no shell);
+  - stop-only selection.
+- Hook mode:
+  - does nothing without checks.json;
+  - attempt 1 and 2 block with exit 2;
+  - the third failure allows the stop with a systemMessage;
+  - a new turn starts the count again;
+  - a pass resets the counter.
+- validate.py: a valid LESSONS table (with an escaped `|`), duplicate IDs, an unknown enforcement, short rows, and bad checks.json entries.
+- Starter files: a fresh install validates; settings.harness.json has allow/ask/deny and the Stop hook.
+- evals.py: the rates per version and per scenario, and the malformed run reported.
+- Update keeps LESSONS.md and checks.json (PROJECT_DATA); the skill count is 19.
+
+End to end, on a temporary git project with a failing unittest, installed from the working tree:
+- validate gave 0 errors;
+- the Stop hook blocked on stops 1 and 2;
+- it allowed stop 3 with the message;
+- a new turn started at attempt 1;
+- after the fix it passed;
+- a second stop on the unchanged tree skipped the run.
+
+Hook format checked against the Claude Code hooks and permissions docs (exec form with args, Stop needs no matcher, exit 2 feeds stderr back to Claude).
+
+Not tested: a live Claude Code session running the Stop hook from the merged settings, the `python` command name on machines that only have `python3`, and live `/harness-learn` behaviour.
+
 1.8.0 (2026-12-10): plan mode, clickable grill questions, harness-bug, and safe update. 40 unittest checks pass, including:
 - markers for EnterPlanMode/ExitPlanMode, the plan-review template, AskUserQuestion with multiSelect, and the agents `content:` fallback (text checks, not behaviour);
 - bug rules: severity, revision when fixed, passing regression evidence to close, duplicate_of, no release with an unfixed bug;

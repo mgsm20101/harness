@@ -1,0 +1,4 @@
+{
+  "about": "Project checks run by tools/harness/check.py. /harness-understand fills this from the commands it observes; review before use. Each command runs without a shell. on: stop (Claude Code Stop hook) and/or manual.",
+  "checks": []
+}

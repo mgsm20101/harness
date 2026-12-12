@@ -32,9 +32,15 @@ Class: [major / feature / small / chore] → version [x.y.z → x.y.z] • Grill
 |---|---|---|
 
 ## SWOT summary
+- Rounds: [n of limit, plus extra rounds asked for]
 - Strengths:
 - Weaknesses fixed:
-- Accepted risks (who accepted):
+
+## Remaining weaknesses
+| Type | ID | Severity | What it is | Impact if left | Cost to fix | Decision (accepted by whom / extra rounds / out of scope) |
+|---|---|---|---|---|---|---|
+
+[Or "None: no issue is open."]
 
 ## Open items
 [Assumptions and deferred items, each with an owner. "None" if none.]

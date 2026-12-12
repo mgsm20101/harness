@@ -1,0 +1,44 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python tools/harness/validate.py *)",
+      "Bash(python tools/harness/scan.py *)",
+      "Bash(python tools/harness/version.py *)",
+      "Bash(python tools/harness/check.py *)",
+      "Bash(python tools/harness/evals.py *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(npm publish *)",
+      "Bash(docker push *)",
+      "Bash(kubectl *)",
+      "Bash(terraform apply *)"
+    ],
+    "deny": [
+      "Bash(rm -rf *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean -fd *)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/secrets/**)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/check.py", "--hook"],
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}

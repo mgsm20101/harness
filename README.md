@@ -1,5 +1,5 @@
 # Claude Code Project Harness Starter
-Version 1.8.0 • 2026-12-10 • Python 3.10+ • No third-party Python packages.
+Version 1.9.0 • 2026-12-10 • Python 3.10+ • No third-party Python packages.
 
 Reusable project/document governance, not an application framework. Original starter inspired by Spec Kit and Superpowers; neither is bundled or required. Existing project skills were not supplied and have NOT been audited. No claim of live Claude Code execution is made.
 
@@ -8,11 +8,11 @@ Reusable project/document governance, not an application framework. Original sta
 ## Install with npx (Node 18+, Python 3.10+, git)
 Run it inside your project. It asks which tool (Claude Code or Codex) and where: this project (the full harness) or the tool for every project (the portable skills). It then previews, and installs after you confirm.
 ```powershell
-npx github:mgsm20101/harness#v1.8.0
+npx github:mgsm20101/harness#v1.9.0
 ```
 Without questions: `--tool claude|codex`, `--scope project|user`, `--target DIR`, `--yes` (install without asking), `--dry-run` (preview only). Without a terminal and without `--yes`, it only previews.
 ```powershell
-npx github:mgsm20101/harness#v1.8.0 --tool claude --scope user --yes
+npx github:mgsm20101/harness#v1.9.0 --tool claude --scope user --yes
 ```
 
 ## Fast install (git or local folder)
@@ -25,10 +25,10 @@ npx github:mgsm20101/harness#v1.8.0 --tool claude --scope user --yes
 .\install.ps1 -Target D:\work\my-app -Apply
 ```
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Apply
 ```
 ```sh
-./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v1.8.0 --apply
+./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v1.9.0 --apply
 ```
 
 `-Tool claude|codex` picks the skills folder: `.claude/skills` for Claude, or `.agents/skills` for Codex, which gets no Claude subagents. `-Scope user` installs only the portable skills (today `harness-grill`) into `~/.claude/skills` or `~/.agents/skills`, with no `-Target`. The sh wrapper uses `--tool` and `--scope`.
@@ -52,7 +52,7 @@ New project: copy the relevant content of `docs/harness/CLAUDE.fragment.md` into
 Open Claude Code at the project root. Use `/harness-workflow` for the standalone feature/bug lifecycle (see `docs/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md`, restart the session and inspect any skill-name collisions in other scopes.
 
 ## Package map
-- `payload/.claude/skills/`: eighteen project-scoped skills.
+- `payload/.claude/skills/`: nineteen project-scoped skills.
 - `payload/.claude/agents/`: five stage subagents (explorer, planner, critic, implementer, reviewer) with a fixed `HARNESS-RESULT` return block.
 - `install.ps1`, `install.sh`: fast install from git or a local folder.
 - `payload/docs/harness/`: policy, templates, registry, integration guide and examples.
@@ -76,6 +76,14 @@ Update an existing install with the same npx command (it detects the install), o
 - Line endings are ignored when comparing, so an old CRLF checkout still counts as untouched.
 
 There is no force mode. Back up or commit your own work according to project policy before manual changes. Keep customized files. Removal is manual and limited to files you have inspected; never delete governed project records merely to uninstall skills. No automatic cleanup or archive moves.
+
+## Version 1.9: checks, permissions, lessons learned and evals
+The harness now covers the verification, permission and self-improvement layers around the model. Claude Code and Codex already provide the loop, tools, compaction and sandbox.
+- `tools/harness/check.py` runs the project's listed checks.
+- A Stop hook template sends failures back to Claude, and stops after 3 attempts.
+- Permission rules block destructive commands and secrets.
+- `/harness-learn` turns mistakes into rules that later tasks read.
+- `tools/harness/evals.py` tracks the pass rate per version.
 
 ## Version 1.8: plan mode, plan review and clickable questions
 - `/harness-plan` enters Claude Code plan mode (`EnterPlanMode`). There it grills, plans and runs the SWOT loop read-only, then shows the plan with `ExitPlanMode` in the `templates/plan-review.md` layout. Files are written only after approval. Other tools: their read-only mode if any, else the same approval gate.

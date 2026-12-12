@@ -12,6 +12,15 @@ Read the canonical plan/tasks and actual affected code. Select one task; inspect
 ## Defect diagnosis
 Capture full error, reproduction, expected/actual behavior, relevant data, environment and recent changes. Reproduce and minimize the failure. Trace the failing path and form a falsifiable root-cause hypothesis; inspect or instrument the boundary that can distinguish it. Change one hypothesis at a time. Consult authoritative library documentation or issues when an external behavior is uncertain and network access is available. Record unavailable research honestly. Do not apply speculative fixes before understanding the cause.
 
+## Three attempts, then stop
+The same failure gets at most **3 fix attempts**. Count an attempt each time you change code and rerun the failing check. After the third failed attempt:
+1. Stop changing code.
+2. Mark the task `blocked`.
+3. Report to the user: the failure, the three hypotheses tried, what each showed, and what you would try next.
+4. Suggest `/harness-learn`.
+
+A new, different failure starts its own count. Run `python tools/harness/check.py` for the project's listed checks; in Claude Code, a Stop hook can run it for you (see `docs/harness/settings.harness.json`).
+
 ## Red → green → refactor
 For behavior changes, write a meaningful test that fails for the intended missing behavior; run it and record the observed failure. For bugs, demonstrate a regression test before the fix where the environment permits. Implement the smallest change, run the focused test, then refactor with checks still passing. Record red and green results separately at their actual revisions. Do not weaken assertions, skip tests or invent a pre-change failure. If code already exists, report that a red-first history was not observed.
 

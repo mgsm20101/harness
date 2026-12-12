@@ -9,7 +9,8 @@ All procedures are bundled under `.claude/skills/harness-*`. No Spec Kit, Superp
 | Start | harness-start | observed baseline, scope and canonical paths |
 | Grill | harness-grill (main session only) | user confirmed the shared understanding; every branch resolved, assumed or deferred with an owner |
 | Define/plan/tasks | harness-plan + harness-feature | measurable requirements, one consistent plan, traceable tasks |
-| Refine | harness-refine | SWOT loop converged (no critical/high issue open), round limit reported, or risk accepted by the user |
+| Refine | harness-refine | SWOT loop converged (no critical/high issue open) or stopped at the round limit, and the user decided on every remaining weakness (accepted, extra rounds or out of scope) |
+| Learn | harness-learn | lesson L-NNN in LESSONS.md with a concrete rule and scope; promoted to a check or policy rule only after approval |
 | Report bug | harness-bug | complete report, duplicates checked, BUG-NNN registered with severity; fix now, later, won't fix or duplicate decided |
 | Diagnose/fix | harness-implement | reproduced defect and supported root cause before fix |
 | Implement/test | harness-implement | scoped changes, meaningful test evidence and visible failures |
@@ -27,8 +28,8 @@ Classify every request at start, confirm it during grill, and record `class` in 
 
 | Class | What it is | Grill | Refine rounds | ADR | Review | Version bump |
 |---|---|---|---|---|---|---|
-| `major` | breaking change: removed or renamed public API, command, config key, data format or behaviour users rely on; a required migration | full | up to 3 | required | full two-pass | MAJOR (x.0.0) |
-| `feature` | new capability, backward compatible | full | up to 3 | when a costly decision is made | full two-pass | MINOR (x.y.0) |
+| `major` | breaking change: removed or renamed public API, command, config key, data format or behaviour users rely on; a required migration | full | up to 5 | required | full two-pass | MAJOR (x.0.0) |
+| `feature` | new capability, backward compatible | full | up to 5 | when a costly decision is made | full two-pass | MINOR (x.y.0) |
 | `small` | bug fix, small function, internal refactor, performance or text fix with no new capability | focused | 1 | no | focused on the diff | PATCH (x.y.z) |
 | `chore` | docs, tests, tooling or process only; nothing shipped changes | focused or skipped | 0 | no | light | none (rides with the next release) |
 
@@ -37,7 +38,9 @@ Rules:
 - When in doubt between two classes, take the larger one. Downgrading needs the user's agreement.
 - Re-check the class against the real diff before release. A change classified `small` that turns out to break compatibility is escalated to the user and reclassified; it is never shipped as a patch silently.
 - One release takes the largest class among the closed features it contains.
-Bug: report (harness-bug) → start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close.
+Bug: report (harness-bug) → start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close → learn (harness-learn).
+
+Limits: the same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. Then the task is `blocked` and the user decides. Every task starts by reading the matching rules in LESSONS.md. `tools/harness/check.py` runs the project checks listed in `checks.json`; in Claude Code a Stop hook can run it before every finish.
 
 ## Orchestrator and subagents
 The main Claude Code session running harness-workflow is the orchestrator. Subagents cannot start subagents, so coordination never moves into one. Stages are delegated to `.claude/agents/harness-explorer`, `harness-planner`, `harness-critic`, `harness-implementer` and `harness-reviewer`. Each writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends its reply with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the result file, and marks the stage blocked if both are missing; it never assumes a silent subagent succeeded. Without subagent support the orchestrator runs the same procedure inline and labels it. Amend existing spec/tasks only as needed; do not force a new feature specification for a small regression.

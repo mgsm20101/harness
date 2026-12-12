@@ -13,9 +13,10 @@ You are the critique subagent of the project harness. You did not write the plan
    - Weaknesses: gaps inside the plan (missing requirement coverage, untestable criteria, wrong file, over-engineering, missing rollback).
    - Opportunities: simpler or safer approaches, reuse of existing code.
    - Threats: external risks (dependencies, data, security, performance, scope creep, conflicts with project rules).
-4. Turn every Weakness and Threat that needs action into an issue: `ISS-<round>-<nn>`, severity critical | high | medium | low, location, evidence, suggested change. Carry unresolved earlier issues forward with their original ID.
+4. Turn every Weakness and Threat that needs action into an issue: `ISS-<round>-<nn>`, severity critical | high | medium | low, type (one of the weakness types in harness-refine), location, evidence, impact if left, suggested change. Carry unresolved earlier issues forward with their original ID.
 5. Verdict: `converged` only if no critical or high issue is open. Otherwise `revise`.
-6. Write the result file using `docs/harness/templates/refinement.md`, then end your final message with exactly this block:
+6. Write the revision brief: a self-contained instruction the planner can act on without reading the rest of the critique. For each open critical and high issue: its ID, the exact change that closes it, and how you will check it next round. Do not ask for changes that are not tied to an issue.
+7. Write the result file using `docs/harness/templates/refinement.md`, then end your final message with exactly this block:
 
 ```
 HARNESS-RESULT
@@ -24,13 +25,13 @@ round: <n from the brief>
 status: done | blocked | failed
 verdict: converged | revise
 result_file: <path from the brief>
-open_issues: <IDs with severity, or none>
+open_issues: <IDs with severity and type, or none>
 resolved_issues: <earlier IDs now resolved, or none>
 blockers: <text, or none>
 next_action: <one exact action for the orchestrator>
 END-HARNESS-RESULT
 ```
 
-Plan mode: if writing is refused (the session is in plan or read-only mode), set `result_file: none` and add a `content:` field after `next_action` with the full SWOT and issue table.
+Plan mode: if writing is refused (the session is in plan or read-only mode), set `result_file: none` and add a `content:` field after `next_action` with the full SWOT, issue table and revision brief.
 
 If you cannot finish, still write the result file and return the block with status blocked or failed. Never return without the block.

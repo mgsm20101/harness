@@ -1,4 +1,4 @@
-"""Read-only registry validation. Does not execute project commands."""
+"""Read-only validation of the registry, LESSONS.md and checks.json. Does not execute project commands."""
 from pathlib import Path, PurePosixPath
 from datetime import date
 import argparse
@@ -141,7 +141,50 @@ def validate(root):
             if not covered: fail(f'{req["id"]}: missing current passing evidence')
             if not any(covered.intersection(c['links']) for c in closures):
                 fail(f'{req["id"]}: closure does not reference covering evidence')
+    errors.extend(check_lessons(root))
+    errors.extend(check_checks(root))
     return errors,warnings
+
+LESSON_COLUMNS = ['ID','Date','What went wrong','Rule','Scope','Enforced by','Source']
+ENFORCEMENT = re.compile(r'^(none|check|validator|policy)\b')
+
+def check_lessons(root):
+    """LESSONS.md: one table, unique L-NNN IDs, every column filled, a known enforcement."""
+    path = root/'docs/harness/LESSONS.md'
+    if not path.is_file(): return []
+    problems, seen = [], set()
+    rows = [l.strip() for l in path.read_text(encoding='utf-8').splitlines() if l.strip().startswith('|')]
+    if not rows: return []
+    split = lambda line: [c.strip().replace('\\|','|') for c in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
+    if split(rows[0]) != LESSON_COLUMNS:
+        return [f'LESSONS.md: header must be {" | ".join(LESSON_COLUMNS)}']
+    for line in rows[2:]:
+        cells = split(line)
+        if len(cells) != len(LESSON_COLUMNS) or not all(cells):
+            problems.append(f'LESSONS.md: row needs all {len(LESSON_COLUMNS)} columns: {line[:60]}'); continue
+        ident = cells[0]
+        if not re.fullmatch(r'L-\d{3,}', ident): problems.append(f'LESSONS.md: bad ID {ident}')
+        elif ident in seen: problems.append(f'LESSONS.md: duplicate {ident}')
+        seen.add(ident)
+        if not ENFORCEMENT.match(cells[5]): problems.append(f'{ident}: Enforced by must start with none, check, validator or policy')
+    return problems
+
+def check_checks(root):
+    path = root/'docs/harness/checks.json'
+    if not path.is_file(): return []
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except ValueError as exc:
+        return [f'checks.json: {exc}']
+    checks = data.get('checks') if isinstance(data,dict) else None
+    if not isinstance(checks,list): return ['checks.json: "checks" must be a list']
+    problems = []
+    for i,c in enumerate(checks):
+        if not isinstance(c,dict) or not c.get('name') or not c.get('command'):
+            problems.append(f'checks.json: check {i} needs name and command'); continue
+        if not set(c.get('on',['stop','manual'])) <= {'stop','manual'}:
+            problems.append(f'checks.json: {c["name"]}: on must be stop and/or manual')
+    return problems
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)

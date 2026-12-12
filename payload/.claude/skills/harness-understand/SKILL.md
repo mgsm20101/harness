@@ -24,7 +24,8 @@ A reader (human or agent with no chat history) can open `docs/harness/PROJECT-MA
    - risks and hotspots: very large files, missing tests, TODO/FIXME clusters, deprecated dependencies — only with evidence.
 3. **Verify.** Run at most the project's documented, side-effect-free commands (for example a test or build listing) when the user's request allows execution. Never install packages, migrate databases or call external services.
 4. **Write.** Create or update `docs/harness/PROJECT-MAP.md` from `docs/harness/templates/project-map.md`. Preserve sections a person wrote by hand. Put every unknown in the Unknowns section instead of guessing.
-5. **Register.** Register or update the map as `kind: document` with `revision` set to the exact commit or tree digest it describes and `updated` set to today. Validate with `python tools/harness/validate.py --root .`.
+5. **Checks.** If `docs/harness/checks.json` has no checks, propose entries from the observed test, lint, type-check and build commands, for example `{"name": "test", "command": ["npm", "test"], "on": ["stop", "manual"], "timeout": 600}`. Use the list form, never a shell string with `&&` or pipes. Put slow suites in `manual` only. Show the proposal and write it after the user approves, then run `python tools/harness/check.py` once and report the result.
+6. **Register.** Register or update the map as `kind: document` with `revision` set to the exact commit or tree digest it describes and `updated` set to today. Validate with `python tools/harness/validate.py --root .`.
 
 Report: map path, revision, areas covered, commands observed versus only documented, and the top unknowns. Recommend the next harness skill (usually harness-start or harness-workflow).
 

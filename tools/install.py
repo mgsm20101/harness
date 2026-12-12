@@ -9,7 +9,7 @@ import json
 import sys
 
 # Project data shipped as a starter: created once, never replaced by an update.
-PROJECT_DATA = {'docs/harness/registry.json', 'docs/harness/STATUS.md'}
+PROJECT_DATA = {'docs/harness/registry.json', 'docs/harness/STATUS.md', 'docs/harness/LESSONS.md', 'docs/harness/checks.json'}
 
 def safe_path(root, relative):
     p = root / relative

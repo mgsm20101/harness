@@ -52,6 +52,7 @@ Search the registry and `docs/harness/bugs/` for records with the same error, ar
 3. Record the regression test run as evidence linked to the bug.
 4. Set `fixed` with the exact `revision`. Set `closed` only when passing evidence at that same revision links the bug and the user accepts.
 5. The next harness-release lists it under Fixed in the CHANGELOG.
+6. Suggest `/harness-learn` with the bug as its source, so the root cause becomes a rule or a check.
 
 A bug that cannot be reproduced stays `open` with what was tried. Ask the user for more detail instead of guessing a fix.
 

@@ -14,5 +14,20 @@ Use `docs/harness/templates/integration.md` when creating a new record. Registry
 Validate with `python tools/harness/validate.py --root .`. Report changed paths, record IDs, observed validation result and remaining gaps. Preserve user scope and existing project rules. Never replace existing files wholesale or delete artifacts automatically. Targeted edits within authorized scope are allowed after reading the current content.
 
 
+## Lessons
+Read `docs/harness/LESSONS.md`. List the lessons whose scope matches the task in the baseline and follow their rules.
+
+## Apply settings template (Claude Code, once per project)
+`docs/harness/settings.harness.json` holds permission rules and a Stop hook that runs `tools/harness/check.py`. The installer never writes `.claude/settings.json`. When it lacks the harness rules and the user wants them:
+1. Read `.claude/settings.json` if it exists.
+2. Merge: add the missing rules to `permissions.allow`, `ask` and `deny`, and add the Stop hook entry. Keep every existing key and rule. Never remove or weaken a user's rule. If a user rule conflicts with a harness rule, show both and ask.
+3. Show the result as a diff and explain each group in one line: deny blocks destructive commands and secrets, ask needs approval for push and deploy, the hook runs the project checks before Claude stops.
+4. Write only after the user approves. If `checks.json` has no checks yet, say the hook does nothing until harness-understand fills it.
+5. Suggest adding `.harness/` to `.gitignore` (the hook's attempt counter lives there).
+
+The hook runs `python`. If the project uses `python3` or `py`, change the command in the merged file.
+
+For Codex, put the same rules as text in AGENTS.md (see `CLAUDE.fragment.md`). Permissions are not a sandbox: for untrusted code or risky commands, also work in a container, a devcontainer or a cloud session.
+
 ## Workflow integration
 For end-to-end work, continue with the bundled harness-workflow. It requires no external workflow skills.

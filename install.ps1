@@ -10,7 +10,7 @@
 .EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Apply              # install from this folder
 .EXAMPLE
-  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Apply
+  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Apply
 .EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Tool codex -Apply   # skills in .agents/skills, no Claude subagents
 .EXAMPLE
@@ -18,7 +18,7 @@
 .EXAMPLE
   .\install.ps1 -Scope user -Tool codex -Apply              # portable skills into ~/.agents/skills
 .EXAMPLE
-  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.8.0 -Update -Apply   # update an existing install
+  .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Update -Apply   # update an existing install
 #>
 param(
     [string]$Target,
