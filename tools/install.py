@@ -24,12 +24,18 @@ def safe_path(root, relative):
         raise ValueError(f'Outside target: {p}')
     return p
 
-TOOLS = ('claude', 'codex')
+TOOLS = ('claude', 'codex', 'antigravity')
 SCOPES = ('project', 'user')
 # Skills that work without the project files (docs/harness, tools/harness, registry).
 PORTABLE_SKILLS = ('harness-grill',)
-SKILLS_DIR = {'claude': '.claude/skills', 'codex': '.agents/skills'}
-USER_HOME = {'claude': '.claude', 'codex': '.agents'}
+SKILLS_DIR = {'claude': '.claude/skills', 'codex': '.agents/skills', 'antigravity': '.agents/skills'}
+USER_HOME = {'claude': '.claude', 'codex': '.agents', 'antigravity': '.gemini/config'}
+# Subagents: Claude Code reads .claude/agents; Antigravity reads .agents/agents (converted by transform()).
+AGENTS_DIR = {'claude': '.claude/agents', 'antigravity': '.agents/agents'}
+# Claude Code tool grants -> Antigravity tool names (Antigravity docs, "Migrate from Claude Code").
+# An unknown name can hang an Antigravity subagent, so only these are ever written.
+ANTIGRAVITY_TOOLS = {'Read': 'read_file', 'Grep': 'read_file', 'Glob': 'read_file', 'Edit': 'edit_file',
+                     'MultiEdit': 'edit_file', 'Write': 'write_file', 'Bash': 'run_command'}
 
 def default_target(tool, scope):
     if scope == 'project':
@@ -44,11 +50,46 @@ def destination(relative, tool, scope):
         if not is_skill or parts[2] not in PORTABLE_SKILLS:
             return None
         return Path('skills', *parts[2:])
-    if parts[:2] == ('.claude', 'agents') and tool != 'claude':
-        return None  # subagent files are Claude Code only; other tools run stages inline
+    if parts[:2] == ('.claude', 'agents'):
+        if tool not in AGENTS_DIR:
+            return None  # this tool has no subagent files; it runs the stages inline
+        return Path(AGENTS_DIR[tool], *parts[2:])
     if is_skill:
         return Path(SKILLS_DIR[tool], *parts[2:])
     return relative
+
+def antigravity_agent(text):
+    """Claude Code subagent -> Antigravity custom agent: mapped tools, subagent only."""
+    lines = text.split('\n')
+    if lines[0] != '---' or '---' not in lines[1:]:
+        raise ValueError('subagent file without frontmatter')
+    end = lines.index('---', 1)
+    head = []
+    for line in lines[1:end]:
+        if line.startswith('tools:'):
+            names = []
+            for name in line[len('tools:'):].split(','):
+                mapped = ANTIGRAVITY_TOOLS.get(name.strip())
+                if mapped is None:
+                    raise ValueError(f'no Antigravity tool for {name.strip()!r}')
+                if mapped not in names:
+                    names.append(mapped)
+            line = 'tools: [' + ', '.join(names) + ']'
+        head.append(line)
+    head += ['subagent: true', 'mainAgent: false']
+    return '\n'.join(['---', *head, *lines[end:]])
+
+def transform(relative, data, tool):
+    """Installed bytes of a payload file for this tool. Shared with tools/build_known_hashes.py."""
+    parts = Path(relative).parts
+    if tool == 'claude' or parts[:1] != ('.claude',) or parts[1:2] not in (('skills',), ('agents',)):
+        return data
+    text = data.decode('utf-8').replace('.claude/skills/', SKILLS_DIR[tool] + '/')
+    if tool in AGENTS_DIR:
+        text = text.replace('.claude/agents/', AGENTS_DIR[tool] + '/')
+    if parts[1] == 'agents' and tool == 'antigravity':
+        text = antigravity_agent(text)
+    return text.encode('utf-8')
 
 def digest(data):
     """Line-ending independent hash; must match tools/build_known_hashes.py."""
@@ -63,13 +104,13 @@ def load_known(source):
 def read_version(path):
     return path.read_text(encoding='utf-8').strip() if path.is_file() else None
 
-def already_staged(target, dest, src):
+def already_staged(target, dest, new):
     """True when an earlier update already staged this exact new version, so it is not staged twice."""
     updates = target / '.harness-update'
     if not updates.is_dir():
         return False
     rel = dest.relative_to(target)
-    data = digest(src.read_bytes())
+    data = digest(new)
     return any((d / 'new' / rel).is_file() and digest((d / 'new' / rel).read_bytes()) == data for d in updates.iterdir())
 
 def install(source, target=None, apply=False, tool='claude', scope='project', update=False):
@@ -98,25 +139,26 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
             skipped.add(original.parts[:3] if original.parts[:2] == ('.claude', 'skills') else original.parts[:2])
             continue
         dest = safe_path(target, relative)
+        data = transform(original, src.read_bytes(), tool)
         for parent in dest.parents:
             if parent.exists() and not parent.is_dir():
                 raise ValueError(f'Parent is not a directory: {parent}')
         if not dest.exists():
-            pending.append((src, dest))
+            pending.append((data, dest))
             continue
         if not dest.is_file():
             raise ValueError(f'Conflict; not a file: {dest}')
         current = dest.read_bytes()
-        if digest(current) == digest(src.read_bytes()):
+        if digest(current) == digest(data):
             continue
         if not update:
             raise ValueError(f'Conflict; no files installed: {dest} (an existing install? rerun with --update)')
         if original.as_posix() in PROJECT_DATA:
             kept.append(dest)  # project data, never replaced
         elif digest(current) in known.get(original.as_posix(), ()):
-            replace.append((src, dest))  # an untouched older harness version
-        elif not already_staged(target, dest, src):
-            stage.append((src, dest))  # changed by the project: keep it, stage the new version
+            replace.append((data, dest))  # an untouched older harness version
+        elif not already_staged(target, dest, data):
+            stage.append((data, dest))  # changed by the project: keep it, stage the new version
     mode = 'UPDATE' if update else 'INSTALL'
     print(f'{"APPLY" if apply else "PREVIEW"} {mode} ({tool}, {scope}) into {target}: '
           f'{len(pending)} new, {len(replace)} updated, {len(stage)} kept with new version staged; identical files skipped')
@@ -143,13 +185,13 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open('xb' if exclusive else 'wb') as handle:
             handle.write(data)
-    for src, dest in pending:
-        write(dest, src.read_bytes(), True)
-    for src, dest in replace:
+    for data, dest in pending:
+        write(dest, data, True)
+    for data, dest in replace:
         write(staging / 'backup' / dest.relative_to(target), dest.read_bytes(), True)
-        write(dest, src.read_bytes(), False)
-    for src, dest in stage:
-        write(staging / 'new' / dest.relative_to(target), src.read_bytes(), True)
+        write(dest, data, False)
+    for data, dest in stage:
+        write(staging / 'new' / dest.relative_to(target), data, True)
     if staging:
         lines = ['# Harness update', '', f'Backups of replaced files: `backup/`.']
         if stage:
@@ -162,7 +204,7 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', help='project folder; for --scope user defaults to ~/.claude or ~/.agents')
+    parser.add_argument('--target', help='project folder; for --scope user defaults to ~/.claude, ~/.agents (codex) or ~/.gemini/config (antigravity)')
     parser.add_argument('--tool', choices=TOOLS, default='claude')
     parser.add_argument('--scope', choices=SCOPES, default='project')
     parser.add_argument('--update', action='store_true', help='update an existing install (see module doc)')

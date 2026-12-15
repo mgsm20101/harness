@@ -34,6 +34,7 @@ When a question has a known set of answers, the user picks; they do not type.
   - One question per call is the default. Up to 4 per call only when they are independent siblings on the same branch, where no answer changes another question.
   - Write each question so it stands alone. The dialog may hide earlier messages, so name the thing being decided inside the question.
 - **Open questions** (the why, numbers, names, free description): ask in plain text, with your recommended answer.
+- **Antigravity:** use the `ask_question` tool with the same rules (options, recommended first, `is_multi_select` for answers that hold together).
 - **Other tools (Codex and others):** use the tool's own question or choice UI if it has one. Otherwise write numbered options, mark the recommended one, and say "reply with the number, several numbers, or your own answer".
 
 ## Branches to cover

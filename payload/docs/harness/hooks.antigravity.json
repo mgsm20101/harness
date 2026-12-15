@@ -1,0 +1,34 @@
+{
+  "harness-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "edit_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python tools/harness/hooks.py guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "harness-session": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python tools/harness/hooks.py session-start",
+        "timeout": 15
+      }
+    ]
+  },
+  "harness-checks": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python tools/harness/check.py --hook",
+        "timeout": 900
+      }
+    ]
+  }
+}

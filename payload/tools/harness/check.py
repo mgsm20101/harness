@@ -2,8 +2,8 @@
 
 Commands run without a shell, each with a timeout. Exit codes: 0 all passed, 2 a check failed, 1 config error.
 
---hook is for a Claude Code Stop hook (see docs/harness/settings.harness.json):
-  - exit 2 sends the failure back to Claude, so it fixes it before stopping;
+--hook is for a Stop hook (Claude Code: docs/harness/settings.harness.json; Antigravity: hooks.antigravity.json):
+  - exit 2 (Antigravity: {"decision": "continue"}) sends the failure back, so the agent fixes it before stopping;
   - after MAX_ATTEMPTS failures in one turn it lets Claude stop and tells the user;
   - it skips the run when nothing changed since the last pass;
   - with no checks.json or no "stop" checks it does nothing.
@@ -22,6 +22,8 @@ CONFIG = Path('docs/harness/checks.json')
 STATE = Path('.harness/check-state.json')
 MAX_ATTEMPTS = 3
 TAIL = 30
+# Antigravity stops that are not "the agent thinks it is done": never run the checks for these.
+NOT_DONE = {'USER_CANCELED', 'ERROR', 'MAX_INVOCATIONS', 'MAX_FORCED_INVOCATIONS', 'MAX_TOKEN_BUDGET_EXCEEDED'}
 
 
 def load_checks(root, on):
@@ -99,11 +101,21 @@ def write_state(root, state):
     path.write_text(json.dumps(state), encoding='utf-8')
 
 
-def hook(root):
+def hook(root, root_given=True):
     try:
         event = json.loads(sys.stdin.read() or '{}')
     except (OSError, ValueError):
         event = {}
+    if not isinstance(event, dict):
+        event = {}
+    agy = any(k in event for k in ('conversationId', 'hookEventName', 'terminationReason'))
+    if agy:
+        if event.get('terminationReason') in NOT_DONE:
+            return 0
+        event['stop_hook_active'] = bool(event.get('continuationActive'))
+        workspaces = event.get('workspacePaths') or []
+        if not root_given and (event.get('cwd') or workspaces):
+            root = Path(event.get('cwd') or workspaces[0]).resolve()
     try:
         checks = load_checks(root, 'stop')
     except FileNotFoundError:
@@ -123,26 +135,30 @@ def hook(root):
     failures = state.get('failures', 0) + 1
     if failures >= MAX_ATTEMPTS:
         write_state(root, {'passed': state.get('passed'), 'failures': 0})
-        print(json.dumps({'systemMessage': f'Harness checks still fail after {MAX_ATTEMPTS} attempts. '
-                          'Stop and report to the user what was tried; suggest /harness-learn.\n' + summary(results)}))
+        message = (f'Harness checks still fail after {MAX_ATTEMPTS} attempts. '
+                   'Stop and report to the user what was tried; suggest /harness-learn.\n' + summary(results))
+        print(json.dumps({'decision': 'stop', 'reason': message} if agy else {'systemMessage': message}))
         return 0
     write_state(root, {'passed': state.get('passed'), 'failures': failures})
-    print(f'Harness checks failed (attempt {failures} of {MAX_ATTEMPTS}). Fix the cause, then finish.\n' + summary(results),
-          file=sys.stderr)
+    message = f'Harness checks failed (attempt {failures} of {MAX_ATTEMPTS}). Fix the cause, then finish.\n' + summary(results)
+    if agy:
+        print(json.dumps({'decision': 'continue', 'reason': message}))
+        return 0
+    print(message, file=sys.stderr)
     return 2
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--root', default=os.environ.get('CLAUDE_PROJECT_DIR', '.'))
+    parser.add_argument('--root', default=os.environ.get('CLAUDE_PROJECT_DIR'))
     parser.add_argument('--on', default='manual', choices=('manual', 'stop'))
     parser.add_argument('--json', action='store_true', help='print results as JSON')
-    parser.add_argument('--hook', action='store_true', help='Claude Code Stop hook mode')
+    parser.add_argument('--hook', action='store_true', help='Stop hook mode (Claude Code or Antigravity)')
     args = parser.parse_args()
-    root = Path(args.root).resolve()
+    root = Path(args.root or '.').resolve()
     if args.hook:
         try:
-            return hook(root)
+            return hook(root, root_given=bool(args.root))
         except (OSError, ValueError) as exc:
             print(f'Harness check hook error: {exc}', file=sys.stderr)
             return 1

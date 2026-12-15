@@ -1,9 +1,9 @@
 #!/bin/sh
 # Quick install of the harness, from a git repository or a local folder.
 # Usage: ./install.sh [--target DIR] [--source GIT_URL|DIR] [--ref BRANCH_OR_TAG]
-#                     [--tool claude|codex] [--scope project|user] [--update] [--apply]
+#                     [--tool claude|codex|antigravity] [--scope project|user] [--update] [--apply]
 # --scope project (default) needs --target. --scope user installs the portable skills
-# into ~/.claude/skills (claude) or ~/.agents/skills (codex).
+# into ~/.claude/skills (claude), ~/.agents/skills (codex) or ~/.gemini/config/skills (antigravity).
 # Without --apply it only previews. A plain install never overwrites; any differing file aborts.
 # --update updates an existing install: untouched harness files are replaced (backed up), changed ones are kept
 # and their new version is staged in .harness-update/.
@@ -22,7 +22,7 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-case "$tool" in claude|codex) ;; *) echo "--tool must be claude or codex" >&2; exit 2 ;; esac
+case "$tool" in claude|codex|antigravity) ;; *) echo "--tool must be claude, codex or antigravity" >&2; exit 2 ;; esac
 case "$scope" in project|user) ;; *) echo "--scope must be project or user" >&2; exit 2 ;; esac
 if [ "$scope" = project ] && [ -z "$target" ]; then
   echo 'Usage: install.sh --target DIR [--source GIT_URL|DIR] [--ref REF] [--tool claude|codex] [--apply]  (or --scope user)' >&2; exit 2
@@ -59,6 +59,11 @@ elif [ "$scope" = user ]; then
   echo "Next: restart $tool so it loads the new skills."
 else
   "$py" "$target/tools/harness/validate.py" --root "$target"
-  if [ "$tool" = codex ]; then instructions=AGENTS.md; app=Codex; else instructions=CLAUDE.md; app='Claude Code'; fi
+  case "$tool" in
+    codex) instructions=AGENTS.md; app=Codex ;;
+    antigravity) instructions=AGENTS.md; app=Antigravity ;;
+    *) instructions=CLAUDE.md; app='Claude Code' ;;
+  esac
   echo "Next: merge docs/harness/CLAUDE.fragment.md into the project $instructions, then restart $app."
+  if [ "$tool" = antigravity ]; then echo 'Then run /harness-start to merge docs/harness/hooks.antigravity.json into .agents/hooks.json.'; fi
 fi

@@ -15,6 +15,7 @@ When the user asks for a plan, planning runs in the tool's plan (read-only) mode
   2. In plan mode, read code and documents, grill the user with `AskUserQuestion`, and run the SWOT loop (harness-refine). Subagents return their text in the HARNESS-RESULT block (`content:`) because they cannot write either.
   3. Show the plan with `ExitPlanMode`, using the layout in `docs/harness/templates/plan-review.md`. The user approves it or asks for changes. On changes, stay in plan mode, revise, and show it again.
   4. After approval, write the confirmed records in this order: grill record, spec, plan, tasks, refinement rounds. Then register them (harness-feature), and only then continue to implementation if the request allows it.
+- **Antigravity:** ask the user to switch the conversation to Planning mode, grill with `ask_question`, and present the plan as the implementation plan artifact in the plan-review layout. Write nothing until the user approves it.
 - **Other tools (Codex and others):** if the tool has a plan or read-only mode, ask the user to switch to it (or switch yourself if the tool allows). Otherwise follow the same gate yourself: write no files, show the plan in the plan-review layout, and wait for an explicit "approved" / "موافق" before writing.
 - **As a subagent:** you never switch modes. Follow your brief; if you cannot write, return the full text under `content:`.
 

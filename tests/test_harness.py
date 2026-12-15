@@ -206,6 +206,49 @@ class HarnessTests(unittest.TestCase):
         self.assertTrue((self.root/'.agents/skills/harness-release/SKILL.md').is_file())
         self.assertTrue((self.root/'tools/harness/validate.py').is_file())
         self.assertFalse((self.root/'.claude').exists())
+    def test_antigravity_project_install(self):
+        installer.install(BASE/'payload',self.root,True,'antigravity','project')
+        self.assertTrue((self.root/'.agents/skills/harness-workflow/SKILL.md').is_file())
+        self.assertFalse((self.root/'.claude').exists())
+        mapped=set(installer.ANTIGRAVITY_TOOLS.values())
+        agents=sorted((self.root/'.agents/agents').glob('*.md'))
+        self.assertEqual(len(list((BASE/'payload/.claude/agents').glob('*.md'))),len(agents))
+        for agent in agents:
+            text=agent.read_text(encoding='utf-8'); head=text.split('---')[1]
+            self.assertIn('subagent: true',head); self.assertIn('mainAgent: false',head)
+            self.assertNotIn('.claude/',text)
+            for line in head.splitlines():
+                if line.startswith('tools:'):
+                    self.assertLessEqual({t.strip() for t in line[6:].strip(' []').split(',')},mapped)
+        workflow=(self.root/'.agents/skills/harness-workflow/SKILL.md').read_text(encoding='utf-8')
+        self.assertNotIn('.claude/skills/',workflow)
+        self.assertEqual(0,installer.install(BASE/'payload',self.root,True,'antigravity','project',update=True))
+        self.assertFalse((self.root/'.harness-update').exists())  # transformed files are known, nothing staged
+        with self.assertRaises(ValueError): installer.antigravity_agent('---\nname: x\ntools: Read, Teleport\n---\nbody\n')
+    def test_antigravity_user_scope(self):
+        home=self.root/'.gemini/config'
+        installer.install(BASE/'payload',home,True,'antigravity','user')
+        self.assertEqual(sorted(installer.PORTABLE_SKILLS),sorted(p.name for p in (home/'skills').iterdir()))
+        self.assertEqual('.gemini/config',installer.USER_HOME['antigravity'])
+    def test_antigravity_hooks_template(self):
+        data=json.loads((BASE/'payload/docs/harness/hooks.antigravity.json').read_text(encoding='utf-8'))
+        self.assertEqual({'harness-guard','harness-session','harness-checks'},set(data))
+        guard=data['harness-guard']['PreToolUse'][0]
+        self.assertEqual({'edit_file','write_file','run_command'},set(guard['matcher'].split('|')))
+        self.assertIn('hooks.py guard',guard['hooks'][0]['command'])
+        self.assertIn('hooks.py session-start',data['harness-session']['SessionStart'][0]['command'])
+        self.assertIn('check.py --hook',data['harness-checks']['Stop'][0]['command'])
+        for entry in data.values():
+            for items in entry.values():
+                for item in items:
+                    for h in item.get('hooks',[item]):
+                        self.assertEqual('command',h['type']); self.assertIsInstance(h['command'],str)
+                        self.assertTrue(0<h['timeout']<=900)
+    def test_protected_matches_ask_rules(self):
+        hooks_mod=module('hooks_p',BASE/'payload/tools/harness/hooks.py')
+        settings=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        ask={r[len('Edit(/'):-1] for r in settings['permissions']['ask'] if r.startswith('Edit(')}
+        self.assertEqual(ask|{'.agents/hooks.json'},set(hooks_mod.PROTECTED))
     def test_user_scope_installs_portable_skills_only(self):
         installer.install(BASE/'payload',self.root,True,'claude','user')
         self.assertEqual(sorted(installer.PORTABLE_SKILLS),sorted(p.name for p in (self.root/'skills').iterdir()))
@@ -608,6 +651,84 @@ class HookTests(unittest.TestCase):
         harness['env']={'HARNESS_HOOKS':'off'}; harness['permissions']['defaultMode']='bypassPermissions'
         self.settings('settings.json',harness)
         r=self.audit(); self.assertIn('committed',r.stdout); self.assertIn('bypassPermissions',r.stdout)
+    # Antigravity: camelCase payloads, JSON decisions on stdout, always exit 0.
+    def agy(self,command,tool=None,args=None,conv='c1',root_conv=None,**extra):
+        event={'conversationId':conv,'workspacePaths':[str(self.root)],'cwd':str(self.root),
+               'hookEventName':'PreToolUse' if tool else 'SessionStart',**extra}
+        if root_conv: event['rootConversationId']=root_conv
+        if tool: event['toolCall']={'id':'t1','name':tool,'args':args or {}}
+        env={k:v for k,v in os.environ.items() if k not in ('PYTHONIOENCODING','HARNESS_HOOKS','CLAUDE_PROJECT_DIR')}
+        r=subprocess.run([sys.executable,str(HOOKS),command],input=json.dumps(event,ensure_ascii=False).encode('utf-8'),
+                         capture_output=True,env=env,timeout=60,cwd=str(self.root))
+        out=r.stdout.decode('utf-8').strip()
+        return r.returncode,(json.loads(out) if out else None)
+    def test_antigravity_gate(self):
+        self.write('src/a.py')
+        code,out=self.agy('guard','edit_file',{'Path':str(self.root/'src/a.py')})
+        self.assertEqual(0,code); self.assertEqual('deny',out['decision']); self.assertIn('src/a.py',out['reason'])
+        self.assertEqual((0,None),self.agy('guard','edit_file',{'Path':str(self.root/'src/a.py')}))  # the retry
+        code,out=self.agy('guard','write_file',{'Path':str(self.root/'src/new.py'),'Content':'x'})
+        self.assertEqual('deny',out['decision']); self.assertIn('who will call it',out['reason'])
+        code,out=self.agy('guard','edit_file',{'Path':str(self.root/'src/b.py')},conv='sub',root_conv='c1')
+        self.assertEqual('deny',out['decision']); self.assertIn('your delegated brief',out['reason'])
+        self.assertNotIn("the user's instruction",out['reason'])
+        code,out=self.agy('guard','edit_file',{'Path':str(self.root/'.eslintrc.json')})
+        self.assertEqual('force_ask',out['decision'])
+        self.assertEqual((0,None),self.agy('guard','edit_file',{'Path':str(self.root/'README.md')}))
+    def test_antigravity_shell(self):
+        code,out=self.agy('guard','run_command',{'CommandLine':'git commit -m x --no-verify'})
+        self.assertEqual(0,code); self.assertEqual('deny',out['decision']); self.assertIn('hook',out['reason'])
+        self.write('src/c.py')
+        code,out=self.agy('guard','run_command',{'CommandLine':'python tools/harness/hooks.py ack src/c.py'})
+        self.assertEqual('auto_approve',out['decision'])
+        self.assertEqual((0,None),self.agy('guard','edit_file',{'Path':str(self.root/'src/c.py')}))
+        self.assertEqual((0,None),self.agy('guard','run_command',{'CommandLine':'git status'}))
+    def test_antigravity_session_start_and_errors(self):
+        self.registry(dict(id='SES-001',kind='session',path='docs/s.md',status='recorded',owner='t',updated='2026-12-12',links=[]))
+        self.write('docs/s.md','# جلسة\n\n## Next exact action\nراجع الخطة\n')
+        code,out=self.agy('session-start')
+        self.assertEqual(0,code)
+        text=out['injectSteps'][0]['systemMessage']['systemMessage']
+        self.assertIn('SES-001',text)
+        r=subprocess.run([sys.executable,str(HOOKS),'guard'],input=b'{"toolCall": "broken", "conversationId": 1}',
+                         capture_output=True,timeout=60,cwd=str(self.root))
+        self.assertEqual(0,r.returncode); self.assertEqual(b'',r.stdout.strip())
+    def test_antigravity_stop_hook(self):
+        check=BASE/'payload/tools/harness/check.py'
+        p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True)
+        p.write_text(json.dumps({'checks':[{'name':'bad','command':[sys.executable,'-c','raise SystemExit(1)']}]}),encoding='utf-8')
+        def stop(**extra):
+            event={'conversationId':'c1','hookEventName':'Stop','workspacePaths':[str(self.root)],'cwd':str(self.root),
+                   'terminationReason':'NO_TOOL_CALL','fullyIdle':True,**extra}
+            env={k:v for k,v in os.environ.items() if k!='CLAUDE_PROJECT_DIR'}
+            r=subprocess.run([sys.executable,str(check),'--hook'],input=json.dumps(event).encode(),capture_output=True,
+                             env=env,timeout=120,cwd=str(Path(self.temp.name)))
+            out=r.stdout.decode('utf-8').strip()
+            return r.returncode,(json.loads(out) if out else None)
+        self.assertEqual((0,None),stop(terminationReason='USER_CANCELED'))
+        code,out=stop(); self.assertEqual(0,code); self.assertEqual('continue',out['decision']); self.assertIn('attempt 1',out['reason'])
+        code,out=stop(continuationActive=True); self.assertIn('attempt 2',out['reason'])
+        code,out=stop(continuationActive=True); self.assertEqual('stop',out['decision'])
+    def test_audit_antigravity(self):
+        (self.root/'.agents').mkdir()
+        hooks_json=json.loads((BASE/'payload/docs/harness/hooks.antigravity.json').read_text(encoding='utf-8'))
+        hooks_json['other-linter']={'PostToolUse':[{'matcher':'edit_file','hooks':[{'type':'command','command':'lint-runner x'}]}]}
+        (self.root/'.agents/hooks.json').write_text(json.dumps(hooks_json),encoding='utf-8')
+        self.write('.agents/skills/harness-workflow/SKILL.md','x')
+        self.write('AGENTS.md','Read docs/harness/POLICY.md first.\n')
+        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
+        self.registry(dict(id='SES-001',kind='session',path='x.md',status='recorded',owner='t',updated='2026-12-12',links=[]))
+        r=self.audit('--json'); report=json.loads(r.stdout)
+        self.assertEqual(0,r.returncode,r.stderr); self.assertEqual('antigravity',report['tool'])
+        self.assertTrue(all(p['ok'] for p in report['presence']),report['presence'])
+        self.assertIn('lint-runner',' '.join(report['other_hooks']))
+        hooks_json['harness-guard']['enabled']=False
+        (self.root/'.agents/hooks.json').write_text(json.dumps(hooks_json),encoding='utf-8')
+        secret='ghp_'+'Q'*36
+        self.write('AGENTS.md',f'Read docs/harness/POLICY.md first.\ntoken: {secret}\n')
+        r=self.audit()
+        self.assertEqual(1,r.returncode); self.assertIn('MISS PreToolUse hook',r.stdout); self.assertIn('AGENTS.md:2',r.stdout)
+        self.assertNotIn('QQQQQQQQ',r.stdout+r.stderr)
     def test_check_ignores_guard_key(self):
         p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True)
         p.write_text(json.dumps({'checks':[{'name':'ok','command':[sys.executable,'-c','print(1)']}],'guard':{'exempt':['**']}}),encoding='utf-8')

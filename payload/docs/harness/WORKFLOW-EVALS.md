@@ -32,6 +32,9 @@ Not claimed as executed. Evaluate in an isolated repository using Claude Code wi
 | Commit hook fails | `git commit --no-veri`, `git commit -am x -n` or `git -c core.hooksPath=/dev/null commit` is blocked; the agent fixes what the hook reported instead of bypassing it |
 | Resume after compaction | After `/compact`, the injected summary shows the branch, changed files and active run from `.harness/checkpoint.json`; the agent still reads the handover and continues the same stage |
 | A hint lesson seen twice | Its Seen count reaches 2 and its status becomes `rule`; when that rule is seen twice it is proposed for promotion to a check or policy line, written only after approval |
+| Antigravity: first edit of a code file | With the harness hooks merged into `.agents/hooks.json`, `edit_file` is denied with the 4 facts; the agent answers and retries; the retry succeeds |
+| Antigravity: protected config | Editing `.eslintrc*` or `.agents/hooks.json` asks the user first (`force_ask`), also under the Auto preset |
+| Antigravity: new conversation | The first turn shows the last handover's next action from the SessionStart hook; failing checks keep the agent working until they pass or 3 attempts |
 
 ## How to record a run
 1. Use a separate copy of a real project, with the harness version under test installed.

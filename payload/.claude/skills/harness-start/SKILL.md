@@ -28,6 +28,14 @@ Read `docs/harness/LESSONS.md`. List the lessons whose scope matches the task in
 
 The hooks run `python`. If the project uses `python3` or `py`, change the command in the merged file.
 
+## Apply hooks template (Antigravity, once per project)
+`docs/harness/hooks.antigravity.json` holds three named hooks: `harness-guard` (PreToolUse on `edit_file|write_file|run_command`: the fact gate, the git-bypass block, approval for protected configs, and auto-approval of `hooks.py ack`), `harness-session` (SessionStart: the last handover) and `harness-checks` (Stop: the project checks). The installer never writes `.agents/hooks.json`. When it lacks them and the user wants them:
+1. Read `.agents/hooks.json` if it exists. Add the three harness entries; keep every other named hook unchanged.
+2. Show the result as a diff, explain each hook in one line, and say how to turn one off: `"enabled": false` on that entry. Write only after the user approves.
+3. Merge `docs/harness/CLAUDE.fragment.md` into `AGENTS.md` (Antigravity always loads it), and suggest adding `.harness/` to `.gitignore`.
+4. Say what differs from Claude Code: there is no PreCompact hook (Antigravity's own `/compact` keeps the working state), and the Claude permission rules do not apply; Antigravity's permission preset and sandbox do. The hooks run from the workspace folder with `python`; if they never fire, put the full path to `tools/harness/hooks.py` in the command.
+5. Run `python tools/harness/validate.py --audit` and report what is still missing.
+
 For Codex, put the same rules as text in AGENTS.md (see `CLAUDE.fragment.md`). Permissions are not a sandbox: for untrusted code or risky commands, also work in a container, a devcontainer or a cloud session.
 
 ## Workflow integration

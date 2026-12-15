@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // npx front end for tools/install.py. Asks where to install, previews, then installs on confirmation.
-// Usage: npx github:mgsm20101/harness [--tool claude|codex] [--scope project|user] [--target DIR] [--yes] [--dry-run]
+// Usage: npx github:mgsm20101/harness [--tool claude|codex|antigravity] [--scope project|user] [--target DIR] [--yes] [--dry-run]
 'use strict';
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -10,11 +10,11 @@ const readline = require('readline');
 
 const ROOT = path.resolve(__dirname, '..');
 const INSTALLER = path.join(ROOT, 'tools', 'install.py');
-const TOOLS = ['claude', 'codex'];
+const TOOLS = ['claude', 'codex', 'antigravity'];
 const SCOPES = ['project', 'user'];
-const HOMES = { claude: '.claude', codex: '.agents' };
-const APP = { claude: 'Claude Code', codex: 'Codex' };
-const INSTRUCTIONS = { claude: 'CLAUDE.md', codex: 'AGENTS.md' };
+const HOMES = { claude: '.claude', codex: '.agents', antigravity: path.join('.gemini', 'config') };
+const APP = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+const INSTRUCTIONS = { claude: 'CLAUDE.md', codex: 'AGENTS.md', antigravity: 'AGENTS.md' };
 
 function fail(message, code = 1) {
   console.error(`harness: ${message}`);
@@ -37,16 +37,17 @@ function parseArgs(argv) {
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--update' || arg === 'update') opts.update = true;
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: harness [--tool claude|codex] [--scope project|user] [--target DIR] [--update] [--yes] [--dry-run]\n' +
+      console.log('Usage: harness [--tool claude|codex|antigravity] [--scope project|user] [--target DIR] [--update] [--yes] [--dry-run]\n' +
         '  project: the full harness into the target folder (default: current folder)\n' +
-        '  user:    portable skills into ~/.claude/skills (claude) or ~/.agents/skills (codex)\n' +
+        '  user:    portable skills into ~/.claude/skills (claude), ~/.agents/skills (codex)\n' +
+        '           or ~/.gemini/config/skills (antigravity)\n' +
         '  update:  chosen automatically when the harness is already there; untouched files are replaced\n' +
         '           (backed up), files you changed are kept and the new version is staged in .harness-update/\n' +
         'Without options it asks. --dry-run only previews. --yes installs without asking.');
       process.exit(0);
     } else fail(`unknown argument: ${arg}`, 2);
   }
-  if (opts.tool && !TOOLS.includes(opts.tool)) fail('--tool must be claude or codex', 2);
+  if (opts.tool && !TOOLS.includes(opts.tool)) fail('--tool must be claude, codex or antigravity', 2);
   if (opts.scope && !SCOPES.includes(opts.scope)) fail('--scope must be project or user', 2);
   return opts;
 }
@@ -90,7 +91,7 @@ async function main() {
   try {
     if (!opts.tool) {
       opts.tool = interactive
-        ? await ask(rl, 'Install for which tool?\n  1) Claude Code\n  2) Codex\nChoice [1]: ', TOOLS)
+        ? await ask(rl, 'Install for which tool?\n  1) Claude Code\n  2) Codex\n  3) Antigravity\nChoice [1]: ', TOOLS)
         : 'claude';
     }
     if (!opts.scope) {
@@ -129,6 +130,7 @@ async function main() {
       run(python, [path.join(opts.target, 'tools', 'harness', 'validate.py'), '--root', opts.target]);
       const what = opts.update ? 'Check docs/harness/CLAUDE.fragment.md for changes and update' : 'Merge docs/harness/CLAUDE.fragment.md into';
       console.log(`Next: ${what} the project ${INSTRUCTIONS[opts.tool]}, merge any files staged in .harness-update/, then restart ${APP[opts.tool]}.`);
+      if (opts.tool === 'antigravity') console.log('Then run /harness-start in Antigravity to merge docs/harness/hooks.antigravity.json into .agents/hooks.json.');
     }
   } finally {
     if (rl) rl.close();

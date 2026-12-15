@@ -1,5 +1,5 @@
 # دليل استخدام الهارنس (عربي)
-النسخة 1.10 • English version: [GUIDE.en.md](GUIDE.en.md)
+النسخة 1.11 • English version: [GUIDE.en.md](GUIDE.en.md)
 
 ## 1. ما هو الهارنس؟
 الهارنس طريقة عمل منظمة تضيفها لأي مشروع تفتحه في Claude Code. مع الهارنس يحصل Claude على:
@@ -28,7 +28,7 @@
 الأمر الأول معاينة فقط. الثاني ينشئ الملفات ثم يشغّل الـ validator. للتثبيت مباشرة من repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.11.0 -Apply
 ```
 
 على Linux أو macOS استخدم: `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`
@@ -37,11 +37,11 @@
 
 الـ installer لا يكتب فوق أي ملف. لو وجد ملفاً موجوداً بمحتوى مختلف، لا يثبّت أي شيء ويذكر اسم الملف.
 
-**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.10.0`. سيسألك سؤالين:
-1. الأداة: Claude Code أو Codex.
+**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.11.0`. سيسألك سؤالين:
+1. الأداة: Claude Code أو Codex أو Antigravity.
 2. المكان: هذا المشروع (الهارنس كاملاً)، أو الأداة نفسها لكل المشاريع (الـ skills المستقلة فقط).
 
-بعدها يعرض الملفات التي سيكتبها، ولا يثبّت إلا بعد أن ترد بـ `y`. لتخطي الأسئلة أضف `--tool claude|codex --scope project|user --yes`. المطلوب: Node 18+ و Python 3.10+ و git.
+بعدها يعرض الملفات التي سيكتبها، ولا يثبّت إلا بعد أن ترد بـ `y`. لتخطي الأسئلة أضف `--tool claude|codex|antigravity --scope project|user --yes`. المطلوب: Node 18+ و Python 3.10+ و git.
 
 **الأداة ومكان التثبيت.**
 - `-Tool claude` (الافتراضي): الـ skills في `.claude/skills/`، والـ agents في `.claude/agents/`.
@@ -363,6 +363,14 @@ python tools/harness/validate.py --audit
 ### ثلاث محاولات ثم توقف
 نفس الخطأ له 3 محاولات إصلاح كحد أقصى، ونفس ملاحظة المراجعة لها 3 لفات كحد أقصى. بعدها يتوقف Claude، ويعلّم المهمة `blocked`، ويقول لك ماذا جرّب، وأنت تقرر الخطوة التالية.
 
+### Antigravity
+ثبّت بـ `--tool antigravity`. الـ skills تروح `.agents/skills/` والـ subagents تروح `.agents/agents/`. بعدها شغّل `/harness-start`، وهو يدمج `docs/harness/CLAUDE.fragment.md` في `AGENTS.md` و`docs/harness/hooks.antigravity.json` في `.agents/hooks.json` بعد موافقتك.
+- `harness-guard`: بوابة الحقائق ومنع تجاوز git hooks على `edit_file` و`write_file` و`run_command`، وملفات الإعدادات المحمية تسألك الأول.
+- `harness-session`: آخر handover في بداية المحادثة.
+- `harness-checks`: فحوصات المشروع قبل ما الـ agent يقف (لحد 3 محاولات).
+- توقف hook واحد بـ `"enabled": false` في الـ entry بتاعه، أو كلهم بـ `HARNESS_HOOKS=off` في الـ environment.
+- مش موجود: PreCompact (الـ `/compact` بتاع Antigravity بيحفظ الحالة) وقواعد صلاحيات Claude؛ استخدم الـ permission preset والـ sandbox بتوع Antigravity. الـ hooks بتعدّي لو حصل crash أو timeout. لو مش بتشتغل خالص، اكتب المسار الكامل لـ `tools/harness/hooks.py` في كل command.
+
 ## 10. قواعد مهمة
 - **الإغلاق يُستحق.** لا تُغلق ميزة إلا بأدلة ناجحة على نفس الـ revision الذي تم اختباره، وبإغلاق مقبول. الإغلاق لا يعني النشر.
 - **لا نتائج مخترعة.** الفحوص الفاشلة أو التي لم تُشغَّل تظل ظاهرة في الحالة والتسليم.
@@ -374,9 +382,9 @@ python tools/harness/validate.py --audit
 ## 11. تحديث الهارنس وإزالته
 - **التحديث.** اعمل commit لشغلك أولاً. بعدها نفّذ نفس أمر npx داخل المشروع، وهو سيكتشف أن الهارنس موجود ويتحول إلى وضع التحديث:
   ```powershell
-  npx github:mgsm20101/harness#v1.10.0
+  npx github:mgsm20101/harness#v1.11.0
   ```
-  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Update -Apply`)
+  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.11.0 -Update -Apply`)
 
   يعرض عليك الخطة أولاً: الملفات الجديدة، والملفات التي سيحدّثها، والملفات التي سيتركها كما هي. بعد ذلك:
   - ملفات الهارنس التي لم تعدّلها تُستبدل، وتُحفظ النسخة القديمة في `.harness-update/<date>/backup/`.

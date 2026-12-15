@@ -10,7 +10,7 @@ Read `docs/harness/POLICY.md`, `docs/harness/WORKFLOW.md` and the relevant exist
 ## You are the orchestrator
 The main session that runs this skill is the only orchestrator. Subagents cannot start other subagents, so never ask one to coordinate the workflow. You own the run record, the registry and every user-facing decision; subagents do one stage each and return.
 
-Bundled subagents in `.claude/agents/`:
+Bundled subagents in `.claude/agents/` (Antigravity: `.agents/agents/`, started with `invoke_subagent`; Codex: none, run each stage inline and label it):
 
 | Stage | Subagent | Writes |
 |---|---|---|

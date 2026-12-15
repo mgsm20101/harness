@@ -1,4 +1,13 @@
 # Verification
+1.11.0 (2026-12-15): Google Antigravity support. 68 unittest checks pass, including:
+- installer: an Antigravity project gets `.agents/skills` and `.agents/agents` with only mapped tool names, `subagent: true` and no `.claude/` path left; an update right after stages nothing (the converted files are known); an unknown tool name is refused; user scope goes to `.gemini/config/skills`.
+- hooks.py with Antigravity payloads: `deny` JSON with exit 0 then the retry allowed; new-file wording for `write_file`; the delegated-brief wording for a child conversation; `force_ask` for `.eslintrc.json`; docs pass; `--no-verify` denied; `hooks.py ack` gets `auto_approve` and is recorded; SessionStart answers with `injectSteps`; a malformed payload exits 0 with no output.
+- check.py: `continue` on attempts 1 and 2, `stop` on 3, `USER_CANCELED` skipped, the root taken from the event.
+- hooks.antigravity.json events, matcher and timeouts; PROTECTED equals the Claude ask rules plus `.agents/hooks.json`.
+- `--audit` on an Antigravity project: all present, another hook listed as information, `enabled: false` reported as MISS, a token in AGENTS.md reported by line without its value.
+
+Not tested: a live Antigravity session (plan section 5, L1 to L8): the hook working folder, `python` on Windows, whether the deny reason reaches the agent, `force_ask` under the Auto preset, SessionStart injection, how often Stop runs, the converted subagents, and AGENTS.md loading. Until these pass, treat the Antigravity hooks as unverified.
+
 1.10.0 (2026-12-12): general mechanisms adopted from affaan-m/ECC (fact gate, git-bypass block, protected configs, session memory, lesson status, second critic, audit). 59 unittest checks pass, including:
 - hooks.py fact gate:
   - one block per file set taken from git status; the retry on any file of the set clears it; a new file is blocked alone; another session starts again;

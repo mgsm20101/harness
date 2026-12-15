@@ -18,13 +18,15 @@
 .EXAMPLE
   .\install.ps1 -Scope user -Tool codex -Apply              # portable skills into ~/.agents/skills
 .EXAMPLE
+  .\install.ps1 -Target D:\work\my-app -Tool antigravity -Apply   # .agents/skills, .agents/agents; hooks via /harness-start
+.EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Update -Apply   # update an existing install
 #>
 param(
     [string]$Target,
     [string]$Source = $PSScriptRoot,
     [string]$Ref,
-    [ValidateSet('claude', 'codex')][string]$Tool = 'claude',
+    [ValidateSet('claude', 'codex', 'antigravity')][string]$Tool = 'claude',
     [ValidateSet('project', 'user')][string]$Scope = 'project',
     [switch]$Update,
     [switch]$Apply
@@ -72,6 +74,8 @@ try {
         & $pyExe @($pyArgs + @((Join-Path $Target 'tools/harness/validate.py'), '--root', $Target))
         if ($Tool -eq 'codex') {
             Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project AGENTS.md, then restart Codex.'
+        } elseif ($Tool -eq 'antigravity') {
+            Write-Host 'Next: run /harness-start in Antigravity; it merges CLAUDE.fragment.md into AGENTS.md and hooks.antigravity.json into .agents/hooks.json.'
         } else {
             Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project CLAUDE.md, then restart Claude Code.'
         }

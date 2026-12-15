@@ -8,6 +8,10 @@ from pathlib import Path
 import hashlib
 import json
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from install import TOOLS, transform  # noqa: E402  (installed bytes differ per tool for skills and agents)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'tools' / 'known_hashes.json'
@@ -26,6 +30,11 @@ def build():
     known = {}
     def add(path, data):
         known.setdefault(path, set()).add(digest(data))
+        for tool in TOOLS:
+            try:
+                known[path].add(digest(transform(path, data, tool)))
+            except (ValueError, UnicodeDecodeError):
+                pass  # an old file the transform cannot read; its plain hash is still there
     for rev in git('rev-list', 'HEAD', '--', 'payload').decode().split():
         for name in git('ls-tree', '-r', '--name-only', rev, '--', 'payload').decode().splitlines():
             add(name[len('payload/'):], git('show', f'{rev}:{name}'))

@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 1.10 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 1.11 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open in Claude Code. It gives Claude a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.11.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,11 +33,11 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.10.0`. It asks:
-1. Which tool: Claude Code or Codex.
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.11.0`. It asks:
+1. Which tool: Claude Code, Codex or Antigravity.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 
-It shows what it will write and installs only after you answer `y`. To skip the questions, add `--tool claude|codex --scope project|user --yes`. Node 18+, Python 3.10+ and git are required.
+It shows what it will write and installs only after you answer `y`. To skip the questions, add `--tool claude|codex|antigravity --scope project|user --yes`. Node 18+, Python 3.10+ and git are required.
 
 **Which tool, and where.**
 - `-Tool claude` (default): skills go in `.claude/skills/`, agents in `.claude/agents/`.
@@ -276,6 +276,14 @@ A rule seen twice, or one a command can catch, is offered as a check in `checks.
 ### Three attempts, then stop
 The same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. After that Claude stops, marks the task blocked and tells you what it tried. You decide the next step.
 
+### Antigravity
+Install with `--tool antigravity`. Skills go into `.agents/skills/` and the subagents into `.agents/agents/`. Then run `/harness-start`. It merges `docs/harness/CLAUDE.fragment.md` into `AGENTS.md` and `docs/harness/hooks.antigravity.json` into `.agents/hooks.json`, after you approve.
+- `harness-guard`: the fact gate and git-bypass block on `edit_file`, `write_file` and `run_command`; protected configs ask you first.
+- `harness-session`: the last handover at the start of a conversation.
+- `harness-checks`: the project checks before the agent stops (up to 3 attempts).
+- Turn one off with `"enabled": false` on its entry, or all of them with `HARNESS_HOOKS=off` in the environment.
+- Not available: PreCompact (Antigravity's `/compact` keeps state) and the Claude permission rules; use Antigravity's permission preset and sandbox. Hooks fail open on a crash or timeout. If they never fire, put the full path to `tools/harness/hooks.py` in each command.
+
 ## 10. Rules worth knowing
 - **Closed is earned.** A feature is closed only with passing evidence at the exact revision tested and an accepted closure. Closed does not mean deployed.
 - **No invented results.** Failed or not-run checks stay visible in status and handover.
@@ -287,9 +295,9 @@ The same failure gets at most 3 fix attempts, and the same review finding at mos
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v1.10.0
+  npx github:mgsm20101/harness#v1.11.0
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.10.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.11.0 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.harness-update/<date>/backup/`.

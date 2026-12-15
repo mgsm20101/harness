@@ -222,9 +222,75 @@ def hook_commands(settings):
                 if isinstance(h,dict) and h.get('type') == 'command':
                     yield event, ' '.join(str(x) for x in [h.get('command','')] + list(h.get('args') or [])).replace('\\','/')
 
-def audit(root, home=None):
-    """Read-only: harness presence, config security, other hooks and the top 3 actions. Never prints secret values."""
+AGY_HOOKS = {'SessionStart': ['hooks.py', 'session-start'], 'PreToolUse': ['hooks.py', 'guard'], 'Stop': ['check.py']}
+
+def antigravity_commands(hooks):
+    """(event, command line, enabled) for every command in an Antigravity hooks.json (named hooks)."""
+    for name, entry in (hooks.items() if isinstance(hooks,dict) else []):
+        if not isinstance(entry,dict): continue
+        enabled = entry.get('enabled', True) is not False
+        for event, items in entry.items():
+            for item in items if isinstance(items,list) else []:
+                handlers = item.get('hooks') if isinstance(item,dict) and 'hooks' in item else [item]
+                for h in handlers if isinstance(handlers,list) else []:
+                    if isinstance(h,dict) and h.get('type','command') == 'command' and h.get('command'):
+                        yield event, str(h['command']).replace('\\','/'), enabled
+
+def stop_checks(root):
+    try: checks = json.loads((root/'docs/harness/checks.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError): checks = {}
+    return [c for c in (checks.get('checks') or [] if isinstance(checks,dict) else [])
+            if isinstance(c,dict) and 'stop' in c.get('on',['stop','manual'])]
+
+def has_session(root):
+    try: registry = json.loads((root/'docs/harness/registry.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError): registry = {}
+    records = registry.get('artifacts') if isinstance(registry,dict) else None
+    return any(isinstance(a,dict) and a.get('kind') == 'session' for a in records or [])
+
+def secrets(files):
+    found = []
+    for name, path in files:
+        try: lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+        except OSError: continue
+        for number, line in enumerate(lines, 1):
+            label = next((label for label, rx in SECRET_PATTERNS.items() if rx.search(line)), None)
+            if label: found.append(f'{name}:{number}: looks like a secret ({label}); move it out of this file')
+    return found
+
+def audit_antigravity(root, home):
+    scopes = {'.agents/hooks.json': root/'.agents/hooks.json', '~/.gemini/config/hooks.json': home/'.gemini/config/hooks.json'}
+    commands = []
+    for name, path in scopes.items():
+        try: data = json.loads(path.read_text(encoding='utf-8'))
+        except FileNotFoundError: continue
+        except (OSError,ValueError): print(f'WARN: cannot read {name}', file=sys.stderr); continue
+        commands += [(name, event, line, on) for event, line, on in antigravity_commands(data)]
+    presence = [{'check': f'{event} hook ({" ".join(words)}), enabled',
+                 'ok': any(e == event and on and all(w in line for w in words) for _, e, line, on in commands)}
+                for event, words in AGY_HOOKS.items()]
+    try: agents = (root/'AGENTS.md').read_text(encoding='utf-8', errors='replace')
+    except OSError: agents = ''
+    presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
+                 {'check': 'skills in .agents/skills', 'ok': (root/'.agents/skills/harness-workflow/SKILL.md').is_file()},
+                 {'check': 'AGENTS.md has the harness rules', 'ok': 'docs/harness' in agents},
+                 {'check': 'a session record exists', 'ok': has_session(root)}]
+    security = secrets([('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md'), *scopes.items()])
+    other = sorted({f'{scope} {event}: {(line.split() or ["?"])[0]}' for scope, event, line, _ in commands
+                    if 'tools/harness/' not in line})
+    actions = [f'Fix {m}' for m in security] + [f'Add the {p["check"]} (/harness-start merges hooks.antigravity.json)'
+                                                for p in presence if not p['ok']]
+    return {'tool': 'antigravity', 'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
+
+def audit(root, home=None, tool=None):
+    """Read-only: harness presence, config security, other hooks and the top 3 actions. Never prints secret values.
+    tool: 'claude' or 'antigravity'; None picks antigravity when .agents/hooks.json exists and .claude/settings.json does not."""
     root = Path(root).resolve(); home = Path(home) if home else Path.home()
+    if tool is None:
+        tool = ('antigravity' if (root/'.agents/hooks.json').is_file() and not (root/'.claude/settings.json').is_file()
+                else 'claude')
+    if tool == 'antigravity':
+        return audit_antigravity(root, home)
     scopes = {'.claude/settings.json': root/'.claude/settings.json',
               '.claude/settings.local.json': root/'.claude/settings.local.json',
               '~/.claude/settings.json': home/'.claude/settings.json'}
@@ -240,18 +306,10 @@ def audit(root, home=None):
     presence = [{'check': f'{event} hook ({" ".join(words)})',
                  'ok': any(e == event and all(w in line for w in words) for _, e, line in commands)}
                 for event, words in HARNESS_HOOKS.items()]
-    try: checks = json.loads((root/'docs/harness/checks.json').read_text(encoding='utf-8'))
-    except (OSError,ValueError): checks = {}
-    stop = [c for c in (checks.get('checks') or [] if isinstance(checks,dict) else [])
-            if isinstance(c,dict) and 'stop' in c.get('on',['stop','manual'])]
-    try: registry = json.loads((root/'docs/harness/registry.json').read_text(encoding='utf-8'))
-    except (OSError,ValueError): registry = {}
-    records = registry.get('artifacts') if isinstance(registry,dict) else None
-    presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop)},
+    presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
                  {'check': 'deny rule for git --no-verify', 'ok': any('--no-verify' in r for r in rules('deny'))},
                  {'check': 'ask rule for tools/harness/**', 'ok': any('tools/harness/**' in r for r in rules('ask'))},
-                 {'check': 'a session record exists', 'ok': any(isinstance(a,dict) and a.get('kind') == 'session'
-                                                                for a in records or [])}]
+                 {'check': 'a session record exists', 'ok': has_session(root)}]
     security = []
     for scope, s in settings.items():
         mode = perms(s).get('defaultMode')
@@ -262,19 +320,15 @@ def audit(root, home=None):
         env = s.get('env') if isinstance(s.get('env'),dict) else {}
         if scope == '.claude/settings.json' and str(env.get('HARNESS_HOOKS','')).lower() == 'off':
             security.append(f'{scope}: HARNESS_HOOKS=off is committed for the whole team; use settings.local.json')
-    for name, path in [('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md'), *scopes.items()]:
-        try: lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
-        except OSError: continue
-        for number, line in enumerate(lines, 1):
-            label = next((label for label, rx in SECRET_PATTERNS.items() if rx.search(line)), None)
-            if label: security.append(f'{name}:{number}: looks like a secret ({label}); move it out of this file')
+    security += secrets([('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md'), *scopes.items()])
     other = sorted({f'{scope} {event}: {(line.split() or ["?"])[0]}' for scope, event, line in commands
                     if 'tools/harness/' not in line})
     actions = [f'Fix {m}' for m in security] + [f'Add the {p["check"]} (/harness-start merges settings.harness.json)'
                                                 for p in presence if not p['ok']]
-    return {'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
+    return {'tool': 'claude', 'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
 
 def print_audit(report):
+    print(f'Harness audit ({report.get("tool", "claude")})')
     for p in report['presence']: print(('OK   ' if p['ok'] else 'MISS ') + p['check'])
     for m in report['security']: print('SECURITY ' + m)
     for m in report['other_hooks']: print('INFO other hook (not the harness): ' + m)
@@ -284,14 +338,15 @@ if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root',default='.')
     parser.add_argument('--audit',action='store_true',help='harness setup audit; exit 1 only for a config-security finding')
-    parser.add_argument('--home',help='folder whose .claude/settings.json is the user scope (default: your home folder)')
+    parser.add_argument('--home',help='folder whose .claude/settings.json (or .gemini/config/hooks.json) is the user scope (default: your home folder)')
+    parser.add_argument('--tool',choices=('claude','antigravity'),help='with --audit: which tool to audit (default: detected)')
     parser.add_argument('--json',action='store_true',help='with --audit: print the report as JSON')
     args=parser.parse_args()
     for stream in (sys.stdout, sys.stderr):
         try: stream.reconfigure(encoding='utf-8')
         except (AttributeError, ValueError): pass
     if args.audit:
-        try: report = audit(args.root, args.home)
+        try: report = audit(args.root, args.home, args.tool)
         except (OSError,ValueError,TypeError) as exc:
             print(f'ERROR: audit failed: {exc}',file=sys.stderr); sys.exit(1)
         if args.json: print(json.dumps(report, indent=2, ensure_ascii=False))

@@ -1,6 +1,18 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.11.0] - 2026-12-15
+Class: feature. Google Antigravity support, checked against its official docs (hooks, skills, custom agents, rules).
+### Added
+- Installer `--tool antigravity` (npx, `install.ps1`, `install.sh`): skills in `.agents/skills/`; the subagents converted into `.agents/agents/` with Antigravity tool names (`read_file`, `edit_file`, `write_file`, `run_command`), `subagent: true` and `mainAgent: false`; user scope in `~/.gemini/config/skills`. Known hashes include the converted files, so `--update` recognises them.
+- `docs/harness/hooks.antigravity.json`: named hooks `harness-guard` (PreToolUse on `edit_file|write_file|run_command`), `harness-session` (SessionStart) and `harness-checks` (Stop). harness-start merges it into `.agents/hooks.json` after approval; `"enabled": false` turns one off.
+- `hooks.py` reads Antigravity payloads (`toolCall`, `conversationId`, `rootConversationId`, `workspacePaths`) and answers with JSON on exit 0: `deny` for the fact gate and git bypass, `force_ask` for protected configs and `.agents/hooks.json`, `auto_approve` for `hooks.py ack`, and `injectSteps` at SessionStart. A child conversation gets the delegated-brief wording.
+- `check.py --hook` reads the Antigravity Stop event: `{"decision": "continue"}` on failure, `stop` after 3 attempts, skipped for cancelled, errored or budget-limited turns.
+- `validate.py --audit --tool antigravity` (detected automatically): the 3 harness hooks present and enabled, skills in `.agents/skills`, harness rules in AGENTS.md, secrets in AGENTS.md and the hooks files, other hooks as information.
+- Antigravity lines in harness-grill (`ask_question`), harness-plan (Planning mode and the implementation plan), harness-workflow (`invoke_subagent`) and harness-start; 3 new scenarios in WORKFLOW-EVALS.md.
+### Known limits
+- No PreCompact in Antigravity; the Claude permission rules do not apply there; hooks fail open on a timeout or crash; writes through `run_command` skip the fact gate. The live checks (hook working folder, `python` on Windows, deny reason shown, SessionStart injection, Stop frequency, subagents, AGENTS.md loading) are not run yet.
+
 ## [1.10.0] - 2026-12-12
 Class: feature. General harness mechanisms adapted from [affaan-m/ECC](https://github.com/affaan-m/ECC) (MIT), rewritten in Python stdlib; no ECC code is copied.
 ### Added

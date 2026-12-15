@@ -1,4 +1,5 @@
-"""Claude Code hooks for the harness (see docs/harness/settings.harness.json).
+"""Hooks for the harness: Claude Code (docs/harness/settings.harness.json) and
+Antigravity (docs/harness/hooks.antigravity.json, merged into .agents/hooks.json).
 
   guard          PreToolUse. Edit/Write/MultiEdit/NotebookEdit: the fact gate (one block per file set).
                  Bash/PowerShell: blocks git hook bypasses and records `hooks.py ack` calls.
@@ -8,7 +9,9 @@
 
 HARNESS_HOOKS=off turns every hook off. To turn off only the fact gate, set
 "guard": {"exempt": ["**"]} in docs/harness/checks.json.
-Only a deliberate block exits 2; any unexpected error exits 0 with a warning (fail open).
+Claude Code: only a deliberate block exits 2. Antigravity: the input is detected by its shape and a
+block is exit 0 with {"decision": "deny"} on stdout; protected configs get "force_ask" and
+`hooks.py ack` gets "auto_approve". Any unexpected error exits 0 with a warning (fail open).
 """
 from pathlib import Path
 import json
@@ -33,12 +36,55 @@ LAUNCHERS = {'python', 'python3', 'py'}
 SEPARATORS = ';&|()<>\n'
 EDIT_TOOLS = {'Edit', 'Write', 'MultiEdit', 'NotebookEdit'}
 SHELL_TOOLS = {'Bash', 'PowerShell'}
+# Antigravity tool -> (Claude tool, argument -> Claude argument). Antigravity docs, "Hooks".
+ANTIGRAVITY = {'edit_file': ('Edit', 'Path', 'file_path'), 'write_file': ('Write', 'Path', 'file_path'),
+               'run_command': ('Bash', 'CommandLine', 'command')}
+# Edits that need the user's approval. Claude Code: the ask rules in settings.harness.json (kept equal by a test).
+PROTECTED = ['**/.eslintrc*', '**/eslint.config.*', '**/.prettierrc*', '**/ruff.toml', '**/.flake8', '**/mypy.ini',
+             'docs/harness/checks.json', '.claude/settings*.json', '.agents/hooks.json', 'tools/harness/**']
+AGY = False  # True while answering an Antigravity hook
 
 
 # ---------- shared ----------
 
 def warn(message):
     print(f'harness hook: {message}', file=sys.stderr)
+
+
+def emit(data):
+    print(json.dumps(data, ensure_ascii=False))
+
+
+def block(message):
+    """Refuse the tool call and tell the agent why."""
+    if AGY:
+        emit({'decision': 'deny', 'reason': message})
+        return 0
+    print(message, file=sys.stderr)
+    return 2
+
+
+def is_antigravity(event):
+    return any(k in event for k in ('toolCall', 'conversationId', 'hookEventName'))
+
+
+def from_antigravity(event):
+    """Antigravity hook input -> the Claude Code shape the rest of this file reads."""
+    call = event.get('toolCall') if isinstance(event.get('toolCall'), dict) else {}
+    args = call.get('args') if isinstance(call.get('args'), dict) else {}
+    tool, arg, name = ANTIGRAVITY.get(call.get('name'), (call.get('name'), None, None))
+    conversation, root_conversation = event.get('conversationId'), event.get('rootConversationId')
+    workspaces = [w for w in event.get('workspacePaths') or [] if isinstance(w, str) and w]
+    cwd = event.get('cwd') or (workspaces[0] if workspaces else '')
+    target = args.get(arg) if arg else None
+    if name == 'file_path' and isinstance(target, str) and Path(target).is_absolute():
+        inside = [w for w in workspaces if Path(target).resolve().is_relative_to(Path(w).resolve())]
+        if inside:
+            cwd = max(inside, key=len)
+    return {'tool_name': tool, 'tool_input': {name: target} if name else {},
+            'session_id': root_conversation or conversation, 'cwd': cwd,
+            'agent_id': conversation if root_conversation and root_conversation != conversation else None,
+            'source': 'startup'}
 
 
 def project_root(event):
@@ -217,6 +263,10 @@ def gate(root, event):
     if not isinstance(target, str) or not target:
         return 0
     key = file_key(root, target)
+    if AGY and key and any(glob_match(g, key) for g in PROTECTED):
+        emit({'decision': 'force_ask', 'reason': f'Harness: {key} is a protected config or harness file; '
+              'the user approves this edit.'})
+        return 0
     exempt = exempt_globs(root)
     if key is None or not is_gated(key, exempt):
         return 0
@@ -246,8 +296,7 @@ def gate(root, event):
     files, first = result
     new_file = tool == 'Write' and not (root / key).exists()
     subagent = bool(event.get('agent_id') or event.get('agent_type'))
-    print(gate_message(files, new_file, subagent, first), file=sys.stderr)
-    return 2
+    return block(gate_message(files, new_file, subagent, first))
 
 
 # ---------- guard: shell commands ----------
@@ -374,9 +423,9 @@ def shell(root, event):
         for words in segments(command, posix=True):
             reason = git_bypass(words)
             if reason:
-                print(f'Harness: bypassing git hooks is not allowed ({reason}). Fix what the hook reports instead. '
-                      'If this block is wrong, ask the user; they can set HARNESS_HOOKS=off.', file=sys.stderr)
-                return 2
+                return block(f'Harness: bypassing git hooks is not allowed ({reason}). Fix what the hook reports '
+                             'instead. If this block is wrong, ask the user; they can turn the harness hooks off '
+                             '(see docs/harness/GUIDE.en.md).')
     except ValueError as exc:
         warn(f'could not parse the command ({exc}); not checked')
     paths = ack_args(command)
@@ -389,6 +438,8 @@ def shell(root, event):
             bucket['keys'] = sorted(set(bucket['keys']) | set(accepted))
         if accepted:
             update_state(root, record)
+        if AGY:
+            emit({'decision': 'auto_approve', 'reason': 'Harness: acknowledging files for the fact gate.'})
     return 0
 
 
@@ -492,8 +543,10 @@ def session_start(root, event):
     text = '\n'.join(parts)
     if len(text) > CONTEXT_CAP:
         text = text[:CONTEXT_CAP - 1] + '…'
-    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}},
-                     ensure_ascii=False))
+    if AGY:
+        emit({'injectSteps': [{'systemMessage': {'systemMessage': text}}]})
+    else:
+        emit({'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}})
     return 0
 
 
@@ -547,6 +600,10 @@ def main(argv):
         event = {}
     if not isinstance(event, dict):
         event = {}
+    global AGY
+    AGY = is_antigravity(event)
+    if AGY:
+        event = from_antigravity(event)
     root = project_root(event)
     return {'guard': guard, 'session-start': session_start, 'precompact': precompact}[command](root, event)
 
