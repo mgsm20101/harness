@@ -1,5 +1,5 @@
 # دليل استخدام الهارنس (عربي)
-النسخة 1.11 • English version: [GUIDE.en.md](GUIDE.en.md)
+النسخة 1.12 • English version: [GUIDE.en.md](GUIDE.en.md)
 
 ## 1. ما هو الهارنس؟
 الهارنس طريقة عمل منظمة تضيفها لأي مشروع تفتحه في Claude Code. مع الهارنس يحصل Claude على:
@@ -28,7 +28,7 @@
 الأمر الأول معاينة فقط. الثاني ينشئ الملفات ثم يشغّل الـ validator. للتثبيت مباشرة من repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.11.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.0 -Apply
 ```
 
 على Linux أو macOS استخدم: `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`
@@ -37,11 +37,11 @@
 
 الـ installer لا يكتب فوق أي ملف. لو وجد ملفاً موجوداً بمحتوى مختلف، لا يثبّت أي شيء ويذكر اسم الملف.
 
-**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.11.0`. سيسألك سؤالين:
-1. الأداة: Claude Code أو Codex أو Antigravity.
+**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.12.0`. سيسألك سؤالين:
+1. الأداة: Claude Code أو Codex أو Antigravity أو أي agent آخر.
 2. المكان: هذا المشروع (الهارنس كاملاً)، أو الأداة نفسها لكل المشاريع (الـ skills المستقلة فقط).
 
-بعدها يعرض الملفات التي سيكتبها، ولا يثبّت إلا بعد أن ترد بـ `y`. لتخطي الأسئلة أضف `--tool claude|codex|antigravity --scope project|user --yes`. المطلوب: Node 18+ و Python 3.10+ و git.
+بعدها يعرض الملفات التي سيكتبها، ولا يثبّت إلا بعد أن ترد بـ `y`. لتخطي الأسئلة أضف `--tool claude|codex|antigravity|any --scope project|user --yes`. المطلوب: Node 18+ و Python 3.10+ و git.
 
 **الأداة ومكان التثبيت.**
 - `-Tool claude` (الافتراضي): الـ skills في `.claude/skills/`، والـ agents في `.claude/agents/`.
@@ -371,6 +371,17 @@ python tools/harness/validate.py --audit
 - توقف hook واحد بـ `"enabled": false` في الـ entry بتاعه، أو كلهم بـ `HARNESS_HOOKS=off` في الـ environment.
 - مش موجود: PreCompact (الـ `/compact` بتاع Antigravity بيحفظ الحالة) وقواعد صلاحيات Claude؛ استخدم الـ permission preset والـ sandbox بتوع Antigravity. الـ hooks بتعدّي لو حصل crash أو timeout. لو مش بتشتغل خالص، اكتب المسار الكامل لـ `tools/harness/hooks.py` في كل command.
 
+### أي agent آخر
+ثبّت بـ `--tool any` مع Cursor أو GitHub Copilot أو OpenCode أو Windsurf أو أي agent يقرأ `AGENTS.md` و`.agents/skills/`. أما Cline فيستخدم `--tool claude`. الجدول الكامل في [AGENTS-COMPAT.md](AGENTS-COMPAT.md). ادمج `CLAUDE.fragment.md` في `AGENTS.md`، ثم اطلب من الـ agent تشغيل harness-start. القواعد هنا إرشاد فقط، لذلك أضف الفحوصات التالية.
+
+### الفحص عند الـ commit وفي الـ CI
+يعمل مع أي agent وأي شخص. يثبّته `/harness-start` بعد موافقتك، أو انسخه بنفسك:
+- `docs/harness/templates/pre-commit`: يشغّل فحوصات `stop` قبل كل commit ويمنعه لو فشل أحدها. الـ git لا يشارك الـ hooks، فكل clone يحتاج نسخة. `--no-verify` يتخطاه.
+- `docs/harness/templates/harness-ci.yml`: نفس الفحوصات على GitHub. انسخه إلى `.github/workflows/harness.yml`، وأضف خطوات تجهيز مشروعك، واجعله required check. بدون ذلك، فشله لا يمنع الـ merge.
+
+### هل الـ hook يعمل فعلاً؟
+`python tools/harness/validate.py --audit` يعرض آخر مرة اشتغل فيها كل hook. لو ظهر "configured, but never ran" بعد عدة ردود، فالـ agent لا يستدعيه: راجع الـ command واسم Python، وهل يطلب الـ agent منك الثقة في hooks المشروع.
+
 ## 10. قواعد مهمة
 - **الإغلاق يُستحق.** لا تُغلق ميزة إلا بأدلة ناجحة على نفس الـ revision الذي تم اختباره، وبإغلاق مقبول. الإغلاق لا يعني النشر.
 - **لا نتائج مخترعة.** الفحوص الفاشلة أو التي لم تُشغَّل تظل ظاهرة في الحالة والتسليم.
@@ -382,9 +393,9 @@ python tools/harness/validate.py --audit
 ## 11. تحديث الهارنس وإزالته
 - **التحديث.** اعمل commit لشغلك أولاً. بعدها نفّذ نفس أمر npx داخل المشروع، وهو سيكتشف أن الهارنس موجود ويتحول إلى وضع التحديث:
   ```powershell
-  npx github:mgsm20101/harness#v1.11.0
+  npx github:mgsm20101/harness#v1.12.0
   ```
-  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.11.0 -Update -Apply`)
+  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.12.0 -Update -Apply`)
 
   يعرض عليك الخطة أولاً: الملفات الجديدة، والملفات التي سيحدّثها، والملفات التي سيتركها كما هي. بعد ذلك:
   - ملفات الهارنس التي لم تعدّلها تُستبدل، وتُحفظ النسخة القديمة في `.harness-update/<date>/backup/`.

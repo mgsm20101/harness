@@ -7,6 +7,7 @@ from datetime import date
 import argparse
 import json
 import re
+import subprocess
 import sys
 
 PLACEHOLDER = '[Fill from actual project evidence.]'
@@ -242,6 +243,42 @@ def stop_checks(root):
     return [c for c in (checks.get('checks') or [] if isinstance(checks,dict) else [])
             if isinstance(c,dict) and 'stop' in c.get('on',['stop','manual'])]
 
+def seen_hooks(root, tool):
+    """{event: last run time} written by hooks.py and check.py for this tool."""
+    try: seen = json.loads((root/'.harness/hooks-seen.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError): seen = {}
+    pairs = [(k.partition(' '), v) for k, v in seen.items()] if isinstance(seen,dict) else []
+    return {event: str(v) for (agent, _, event), v in pairs if agent == tool}
+
+def runs_checks(path):
+    try: return 'tools/harness/check.py' in path.read_text(encoding='utf-8', errors='replace')
+    except OSError: return False
+
+def pre_commit_installed(root):
+    try: proc = subprocess.run(['git','-C',str(root),'rev-parse','--git-path','hooks/pre-commit'],capture_output=True,timeout=5)
+    except (OSError,subprocess.SubprocessError): return False
+    path = proc.stdout.decode('utf-8','replace').strip()
+    return ((proc.returncode == 0 and bool(path) and runs_checks(root/path)) or runs_checks(root/'.husky/pre-commit')
+            or runs_checks(root/'.pre-commit-config.yaml'))
+
+def ci_installed(root):
+    files = [*(root/'.github/workflows').glob('*.y*ml'), root/'.gitlab-ci.yml', root/'azure-pipelines.yml', root/'Jenkinsfile']
+    return any(runs_checks(p) for p in files)
+
+def audit_any(root):
+    """An agent without harness hooks: instructions plus the git and CI checks."""
+    try: agents = (root/'AGENTS.md').read_text(encoding='utf-8', errors='replace')
+    except OSError: agents = ''
+    items = [('AGENTS.md has the harness rules', 'docs/harness' in agents, 'Merge docs/harness/CLAUDE.fragment.md into AGENTS.md'),
+             ('skills in .agents/skills', (root/'.agents/skills/harness-workflow/SKILL.md').is_file(), 'Reinstall with --tool any'),
+             ('checks.json has stop checks', bool(stop_checks(root)), 'List the project checks in docs/harness/checks.json'),
+             ('git pre-commit runs check.py', pre_commit_installed(root), 'Install docs/harness/templates/pre-commit (harness-start does it after you approve)'),
+             ('CI runs check.py', ci_installed(root), 'Add docs/harness/templates/harness-ci.yml to your CI and make it a required check'),
+             ('a session record exists', has_session(root), 'Run harness-handover at the end of a session')]
+    security = secrets([('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md')])
+    return {'tool': 'any', 'presence': [{'check': c, 'ok': ok} for c, ok, _ in items], 'security': security, 'other_hooks': [],
+            'actions': ([f'Fix {m}' for m in security] + [fix for _, ok, fix in items if not ok])[:3]}
+
 def has_session(root):
     try: registry = json.loads((root/'docs/harness/registry.json').read_text(encoding='utf-8'))
     except (OSError,ValueError): registry = {}
@@ -266,8 +303,10 @@ def audit_antigravity(root, home):
         except FileNotFoundError: continue
         except (OSError,ValueError): print(f'WARN: cannot read {name}', file=sys.stderr); continue
         commands += [(name, event, line, on) for event, line, on in antigravity_commands(data)]
+    seen = seen_hooks(root, 'antigravity')
     presence = [{'check': f'{event} hook ({" ".join(words)}), enabled',
-                 'ok': any(e == event and on and all(w in line for w in words) for _, e, line, on in commands)}
+                 'ok': any(e == event and on and all(w in line for w in words) for _, e, line, on in commands),
+                 'seen': seen.get(event)}
                 for event, words in AGY_HOOKS.items()]
     try: agents = (root/'AGENTS.md').read_text(encoding='utf-8', errors='replace')
     except OSError: agents = ''
@@ -284,11 +323,14 @@ def audit_antigravity(root, home):
 
 def audit(root, home=None, tool=None):
     """Read-only: harness presence, config security, other hooks and the top 3 actions. Never prints secret values.
-    tool: 'claude' or 'antigravity'; None picks antigravity when .agents/hooks.json exists and .claude/settings.json does not."""
+    tool: 'claude', 'antigravity' or 'any'; None detects it from the installed files (claude first)."""
     root = Path(root).resolve(); home = Path(home) if home else Path.home()
     if tool is None:
-        tool = ('antigravity' if (root/'.agents/hooks.json').is_file() and not (root/'.claude/settings.json').is_file()
-                else 'claude')
+        if (root/'.claude/settings.json').is_file() or (root/'.claude/skills/harness-workflow').is_dir(): tool = 'claude'
+        elif (root/'.agents/hooks.json').is_file() or (root/'.agents/agents').is_dir(): tool = 'antigravity'
+        else: tool = 'any' if (root/'.agents/skills/harness-workflow').is_dir() else 'claude'
+    if tool == 'any':
+        return audit_any(root)
     if tool == 'antigravity':
         return audit_antigravity(root, home)
     scopes = {'.claude/settings.json': root/'.claude/settings.json',
@@ -303,8 +345,10 @@ def audit(root, home=None, tool=None):
     perms = lambda s: s.get('permissions') if isinstance(s.get('permissions'),dict) else {}
     rules = lambda kind: [r for s in settings.values() for r in (perms(s).get(kind) or []) if isinstance(r,str)]
     commands = [(scope, event, line) for scope, s in settings.items() for event, line in hook_commands(s)]
+    seen = seen_hooks(root, 'claude')
     presence = [{'check': f'{event} hook ({" ".join(words)})',
-                 'ok': any(e == event and all(w in line for w in words) for _, e, line in commands)}
+                 'ok': any(e == event and all(w in line for w in words) for _, e, line in commands),
+                 'seen': seen.get(event)}
                 for event, words in HARNESS_HOOKS.items()]
     presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
                  {'check': 'deny rule for git --no-verify', 'ok': any('--no-verify' in r for r in rules('deny'))},
@@ -329,7 +373,9 @@ def audit(root, home=None, tool=None):
 
 def print_audit(report):
     print(f'Harness audit ({report.get("tool", "claude")})')
-    for p in report['presence']: print(('OK   ' if p['ok'] else 'MISS ') + p['check'])
+    for p in report['presence']:
+        note = '' if 'seen' not in p or not p['ok'] else f' - last ran {p["seen"]}' if p['seen'] else ' - configured, but never ran'
+        print(('OK   ' if p['ok'] else 'MISS ') + p['check'] + note)
     for m in report['security']: print('SECURITY ' + m)
     for m in report['other_hooks']: print('INFO other hook (not the harness): ' + m)
     if report['actions']: print('Top actions:\n' + '\n'.join(f'{i}. {a}' for i, a in enumerate(report['actions'], 1)))
@@ -339,7 +385,7 @@ if __name__ == '__main__':
     parser.add_argument('--root',default='.')
     parser.add_argument('--audit',action='store_true',help='harness setup audit; exit 1 only for a config-security finding')
     parser.add_argument('--home',help='folder whose .claude/settings.json (or .gemini/config/hooks.json) is the user scope (default: your home folder)')
-    parser.add_argument('--tool',choices=('claude','antigravity'),help='with --audit: which tool to audit (default: detected)')
+    parser.add_argument('--tool',choices=('claude','antigravity','any'),help='with --audit: which tool to audit (default: detected)')
     parser.add_argument('--json',action='store_true',help='with --audit: print the report as JSON')
     args=parser.parse_args()
     for stream in (sys.stdout, sys.stderr):

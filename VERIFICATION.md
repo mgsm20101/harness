@@ -1,4 +1,14 @@
 # Verification
+1.12.0 (2026-12-22): any agent. 74 unittest checks pass, including:
+- installer: `any` puts the skills in `.agents/skills`, no subagents and no `.claude` folder; an update right after stages nothing; user scope; an unknown tool points to `any`.
+- every SKILL.md follows the agentskills.io limits (name equals the folder, description at most 1,024 characters); the fragment is under 8 KB.
+- pre-commit template in a real git repository with git's own shell: a failing check blocks the commit, a passing one allows it, and a check that uses its own git repository is not affected by git's hook variables.
+- hooks-seen: written by hooks.py and check.py, shown by the audit, "never ran" when missing, and a write failure changes nothing.
+- probe: field names and types saved; a token, a path and a command in the input are not.
+- `--audit` for `any`: every item missing, then every item present.
+
+Not tested: any agent live with `--tool any`; `install.ps1` and `install.sh` with `any` (npx was previewed); `harness-ci.yml` on GitHub; the agent descriptions in AGENTS-COMPAT.md come from the vendors' documentation. The Antigravity live checks of 1.11 are still open.
+
 1.11.0 (2026-12-15): Google Antigravity support. 68 unittest checks pass, including:
 - installer: an Antigravity project gets `.agents/skills` and `.agents/agents` with only mapped tool names, `subagent: true` and no `.claude/` path left; an update right after stages nothing (the converted files are known); an unknown tool name is refused; user scope goes to `.gemini/config/skills`.
 - hooks.py with Antigravity payloads: `deny` JSON with exit 0 then the retry allowed; new-file wording for `write_file`; the delegated-brief wording for a child conversation; `force_ask` for `.eslintrc.json`; docs pass; `--no-verify` denied; `hooks.py ack` gets `auto_approve` and is recorded; SessionStart answers with `injectSteps`; a malformed payload exits 0 with no output.

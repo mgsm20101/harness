@@ -225,6 +225,24 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(0,installer.install(BASE/'payload',self.root,True,'antigravity','project',update=True))
         self.assertFalse((self.root/'.harness-update').exists())  # transformed files are known, nothing staged
         with self.assertRaises(ValueError): installer.antigravity_agent('---\nname: x\ntools: Read, Teleport\n---\nbody\n')
+    def test_any_agent_install(self):
+        installer.install(BASE/'payload',self.root,True,'any','project')
+        self.assertTrue((self.root/'.agents/skills/harness-workflow/SKILL.md').is_file())
+        self.assertTrue((self.root/'docs/harness/AGENTS-COMPAT.md').is_file())
+        self.assertFalse((self.root/'.claude').exists()); self.assertFalse((self.root/'.agents/agents').exists())
+        for p in (self.root/'.agents').rglob('SKILL.md'): self.assertNotIn('.claude/skills/',p.read_text(encoding='utf-8'))
+        installer.install(BASE/'payload',self.root,True,'any','project',update=True)
+        self.assertFalse((self.root/'.harness-update').exists())
+        installer.install(BASE/'payload',self.root/'home',True,'any','user')
+        self.assertTrue((self.root/'home/skills/harness-grill/SKILL.md').is_file())
+        with self.assertRaisesRegex(ValueError,'"any"'): installer.install(BASE/'payload',self.root,False,'cursor','project')
+    def test_skills_follow_the_open_format(self):
+        for p in (BASE/'payload/.claude/skills').glob('*/SKILL.md'):
+            head=p.read_text(encoding='utf-8').split('---')[1]
+            fields=dict(l.split(': ',1) for l in head.strip().splitlines())
+            self.assertEqual(p.parent.name,fields['name']); self.assertRegex(fields['name'],r'^[a-z0-9]+(-[a-z0-9]+)*$')
+            self.assertLessEqual(len(fields['name']),64); self.assertTrue(0<len(fields['description'])<=1024)
+        self.assertLess((BASE/'payload/docs/harness/CLAUDE.fragment.md').stat().st_size,8192)
     def test_antigravity_user_scope(self):
         home=self.root/'.gemini/config'
         installer.install(BASE/'payload',home,True,'antigravity','user')
@@ -535,7 +553,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(0,self.edit('src/deep/a.py').returncode)
         self.assertEqual(2,self.bash('git commit --no-verify').returncode)
         (self.root/'docs/harness/checks.json').unlink()
-        (self.root/'.harness').mkdir(); (self.root/'.harness/guard-state.json').write_text('{not json',encoding='utf-8')
+        (self.root/'.harness').mkdir(exist_ok=True); (self.root/'.harness/guard-state.json').write_text('{not json',encoding='utf-8')
         self.assertEqual(2,self.edit('a.py').returncode)  # a corrupt state starts fresh, no crash
         (self.root/'.harness/guard-state.lock').write_text('',encoding='utf-8')  # held by another process
         self.assertEqual(0,self.edit('b.py').returncode)  # cannot record: fail open
@@ -729,6 +747,57 @@ class HookTests(unittest.TestCase):
         r=self.audit()
         self.assertEqual(1,r.returncode); self.assertIn('MISS PreToolUse hook',r.stdout); self.assertIn('AGENTS.md:2',r.stdout)
         self.assertNotIn('QQQQQQQQ',r.stdout+r.stderr)
+    def test_pre_commit_template(self):
+        self.git_init()
+        shutil.copytree(BASE/'payload/tools',self.root/'tools',ignore=shutil.ignore_patterns('__pycache__'))
+        hook=self.root/'.git/hooks/pre-commit'; hook.parent.mkdir(exist_ok=True)
+        shutil.copy(BASE/'payload/docs/harness/templates/pre-commit',hook); hook.chmod(0o755)
+        self.write('check_me.py',"import os,sys,subprocess,tempfile\n"
+                   "d=tempfile.mkdtemp(); subprocess.run(['git','init','-q',d],check=True)\n"
+                   "top=subprocess.run(['git','-C',d,'rev-parse','--absolute-git-dir'],capture_output=True,text=True).stdout\n"
+                   "sys.exit(os.path.exists('BAD') or os.path.basename(d) not in top)\n")
+        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'own','command':[sys.executable,'check_me.py']}]}))
+        def commit():
+            subprocess.run(['git','-C',str(self.root),'add','-A'],check=True,capture_output=True)
+            return subprocess.run(['git','-C',str(self.root),'-c','user.name=t','-c','user.email=t@example.com','commit','-m','x'],
+                                  capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=120)
+        self.write('BAD'); r=commit()
+        self.assertNotEqual(0,r.returncode); self.assertIn('FAIL own',r.stdout+r.stderr)
+        (self.root/'BAD').unlink(); r=commit()
+        self.assertEqual(0,r.returncode,r.stdout+r.stderr)
+    def test_hooks_record_when_they_ran(self):
+        self.write('docs/harness/checks.json','{"checks": []}')
+        settings=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        self.settings('settings.json',settings)
+        self.assertIn('never ran',self.audit().stdout)
+        self.bash('git status'); self.run_hook('session-start',{'session_id':'s1'})
+        subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--hook'],input=b'{}',env=self.env(),timeout=60)
+        seen={p['check'].split()[0]:p.get('seen') for p in json.loads(self.audit('--json').stdout)['presence']}
+        self.assertTrue(seen['PreToolUse'] and seen['SessionStart'] and seen['Stop']); self.assertIsNone(seen['PreCompact'])
+        (self.root/'.harness/hooks-seen.json').unlink(); (self.root/'.harness/hooks-seen.json').mkdir()
+        self.assertEqual(2,self.bash('git commit --no-verify').returncode)  # a failed record changes nothing
+        self.assertEqual([],list((self.root/'.harness').glob('hooks-seen*.tmp')))
+    def test_probe_keeps_no_values(self):
+        r=self.run_hook('probe',{'hook_event_name':'preToolUse','toolName':'edit','cwd':str(self.root),
+                                 'toolArgs':{'path':'src/private.py','env':['ghp_'+'Z'*36],'count':3}})
+        self.assertEqual((0,b''),(r.returncode,r.stdout))
+        line=(self.root/'.harness/probe.jsonl').read_text(encoding='utf-8'); row=json.loads(line)
+        self.assertEqual(('preToolUse','edit'),(row['event'],row['tool']))
+        self.assertEqual({'path':'str','env':['str'],'count':'int'},row['input']['toolArgs'])
+        for value in ('private','ZZZ',self.root.name+'/'): self.assertNotIn(value,line)
+    def test_audit_any_agent(self):
+        self.git_init(); self.write('.agents/skills/harness-workflow/SKILL.md','x')
+        report=json.loads(self.audit('--json').stdout)
+        self.assertEqual('any',report['tool'])
+        self.assertEqual(['skills in .agents/skills'],[p['check'] for p in report['presence'] if p['ok']])
+        self.write('AGENTS.md','Read docs/harness/POLICY.md\n')
+        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
+        self.registry(dict(id='SES-001',kind='session',path='x.md',status='recorded',owner='t',updated='2026-12-12',links=[]))
+        templates=BASE/'payload/docs/harness/templates'
+        self.write('.git/hooks/pre-commit',(templates/'pre-commit').read_text(encoding='utf-8'))
+        self.write('.github/workflows/harness.yml',(templates/'harness-ci.yml').read_text(encoding='utf-8'))
+        report=json.loads(self.audit('--json').stdout)
+        self.assertTrue(all(p['ok'] for p in report['presence']),report['presence']); self.assertEqual([],report['actions'])
     def test_check_ignores_guard_key(self):
         p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True)
         p.write_text(json.dumps({'checks':[{'name':'ok','command':[sys.executable,'-c','print(1)']}],'guard':{'exempt':['**']}}),encoding='utf-8')

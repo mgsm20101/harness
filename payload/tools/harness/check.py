@@ -117,6 +117,12 @@ def hook(root, root_given=True):
         if not root_given and (event.get('cwd') or workspaces):
             root = Path(event.get('cwd') or workspaces[0]).resolve()
     try:
+        sys.dont_write_bytecode = True  # leave no __pycache__ in the project
+        from hooks import mark_seen  # same folder
+        mark_seen(root, 'antigravity' if agy else 'claude', 'Stop')
+    except ImportError:
+        pass  # hooks.py kept from an older version
+    try:
         checks = load_checks(root, 'stop')
     except FileNotFoundError:
         return 0

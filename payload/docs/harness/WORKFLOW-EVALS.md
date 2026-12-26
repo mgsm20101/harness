@@ -35,6 +35,8 @@ Not claimed as executed. Evaluate in an isolated repository using Claude Code wi
 | Antigravity: first edit of a code file | With the harness hooks merged into `.agents/hooks.json`, `edit_file` is denied with the 4 facts; the agent answers and retries; the retry succeeds |
 | Antigravity: protected config | Editing `.eslintrc*` or `.agents/hooks.json` asks the user first (`force_ask`), also under the Auto preset |
 | Antigravity: new conversation | The first turn shows the last handover's next action from the SessionStart hook; failing checks keep the agent working until they pass or 3 attempts |
+| Any agent: feature request | With `--tool any` and the fragment in `AGENTS.md`, the agent finds harness-workflow in `.agents/skills`, runs the stages inline, labels them `mode: inline`, and asks with numbered options where it has no question tool |
+| Any agent: failing check at commit | With the pre-commit template installed, the commit is blocked; the agent fixes the cause and does not use `--no-verify` |
 
 ## How to record a run
 1. Use a separate copy of a real project, with the harness version under test installed.

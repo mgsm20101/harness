@@ -10,7 +10,7 @@ Read `docs/harness/POLICY.md`, `docs/harness/WORKFLOW.md` and the relevant exist
 ## You are the orchestrator
 The main session that runs this skill is the only orchestrator. Subagents cannot start other subagents, so never ask one to coordinate the workflow. You own the run record, the registry and every user-facing decision; subagents do one stage each and return.
 
-Bundled subagents in `.claude/agents/` (Antigravity: `.agents/agents/`, started with `invoke_subagent`; Codex: none, run each stage inline and label it):
+Bundled subagents in `.claude/agents/` (Antigravity: `.agents/agents/`, started with `invoke_subagent`; Codex and other agents: none, run each stage inline and label it):
 
 | Stage | Subagent | Writes |
 |---|---|---|
@@ -19,7 +19,7 @@ Bundled subagents in `.claude/agents/` (Antigravity: `.agents/agents/`, started 
 | implement | harness-implementer | code and tests in task scope |
 | review | harness-reviewer | result file only |
 
-If a subagent is not available in this session (not listed, or the Agent tool is missing), do that stage yourself by following the named SKILL.md, and record `mode: inline` for the stage. Do not stop the workflow for that reason.
+If a subagent is not available in this session (not listed, or the Agent tool is missing), do that stage yourself by following the named SKILL.md, and record `mode: inline` for the stage. Do not stop the workflow for that reason. For any other tool a skill names that your agent does not have, use the equivalent in `docs/harness/AGENTS-COMPAT.md`.
 
 ## Run
 1. Start: follow harness-start. Read the rows of `docs/harness/LESSONS.md` whose scope matches the request: each `rule` is a requirement, each `hint` is advice. Establish scope, current revision, working-tree state and the next incomplete stage. Create or reopen the run record from `docs/harness/templates/workflow-run.md` at `docs/harness/runs/<RUN-ID>/run.md` (RUN-ID = the DOC ID) and register it as a document.
@@ -32,7 +32,7 @@ If a subagent is not available in this session (not listed, or the Agent tool is
 7. Release: when the user wants to ship, or the project releases per feature, run harness-release. It bumps the version by class, writes the CHANGELOG and asks before any tag. Otherwise the closed feature waits for the next release.
 8. Hand over with harness-handover. If a bug was fixed, a check failed three times, or review found a repeated mistake, suggest `/harness-learn`.
 
-Context: at stage boundaries (after the plan is approved, and before review) suggest `/compact` to the user. The PreCompact hook saves a checkpoint and the SessionStart hook brings back the run and its next stage afterwards. Code edits go through the fact gate (`tools/harness/hooks.py`): give the 4 facts it asks for, for the whole file set, then retry.
+Context: at stage boundaries (after the plan is approved, and before review) suggest `/compact` to the user. With the hooks installed, the run and its next stage come back afterwards; without them, reread the run record. Code edits go through the fact gate (`tools/harness/hooks.py`): give the 4 facts it asks for, for the whole file set, then retry.
 
 A plan-only request stops after step 3.
 

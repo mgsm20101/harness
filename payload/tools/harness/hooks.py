@@ -6,6 +6,10 @@ Antigravity (docs/harness/hooks.antigravity.json, merged into .agents/hooks.json
   ack FILE...    Echoes which files the guard accepted for this session (the guard records them).
   session-start  SessionStart. Injects the latest handover, open run, failing checks and lessons.
   precompact     PreCompact. Writes .harness/checkpoint.json.
+  probe          Any event of any agent. Records the field names and types of the input (no values except the
+                 event and tool names) in .harness/probe.jsonl, to learn the format of an agent not supported yet.
+
+Every hook records when it last ran in .harness/hooks-seen.json; `validate.py --audit` shows it.
 
 HARNESS_HOOKS=off turns every hook off. To turn off only the fact gate, set
 "guard": {"exempt": ["**"]} in docs/harness/checks.json.
@@ -29,6 +33,10 @@ NEVER_GATED = ('docs/harness/', '.harness/')
 STATE = '.harness/guard-state.json'
 LOCK = '.harness/guard-state.lock'
 CHECKPOINT = '.harness/checkpoint.json'
+SEEN = '.harness/hooks-seen.json'
+PROBE = '.harness/probe.jsonl'
+PROBE_CAP = 200_000  # bytes
+EVENT_NAMES = {'guard': 'PreToolUse', 'session-start': 'SessionStart', 'precompact': 'PreCompact'}
 MAX_SET = 15
 CONTEXT_CAP = 2000
 WEEK = 7 * 24 * 3600
@@ -565,6 +573,55 @@ def precompact(root, event):
     return 0
 
 
+# ---------- which hooks really run ----------
+
+def mark_seen(root, agent, event_name):
+    """Record that this hook ran, at most once a minute. Never fails: it is only a diagnostic."""
+    if not (root / 'docs/harness').is_dir():
+        return
+    path, key = root / SEEN, f'{agent} {event_name}'
+    try:
+        seen = read_json(path, {})
+        seen = seen if isinstance(seen, dict) else {}
+        now = time.strftime('%Y-%m-%dT%H:%M')
+        if seen.get(key) == now:
+            return
+        seen[key] = now
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f'{path.name}.{os.getpid()}.tmp')
+        tmp.write_text(json.dumps(seen), encoding='utf-8')
+        try:
+            os.replace(tmp, path)
+        except OSError:
+            tmp.unlink()  # another hook is writing; the next run records it
+    except OSError:
+        pass
+
+
+def shape(value, depth=0):
+    """Field names and types only. Values can hold code or secrets, so they are never kept."""
+    if isinstance(value, dict) and depth < 5:
+        return {str(k)[:60]: shape(v, depth + 1) for k, v in list(value.items())[:40]}
+    if isinstance(value, list) and depth < 5:
+        return [shape(value[0], depth + 1)] if value else []
+    return type(value).__name__
+
+
+def probe(root, event):
+    call = event.get('toolCall')
+    names = {'event': event.get('hook_event_name') or event.get('hookEventName'),
+             'tool': event.get('tool_name') or event.get('toolName')
+             or (call.get('name') if isinstance(call, dict) else None)}
+    names = {k: v for k, v in names.items() if isinstance(v, str) and re.fullmatch(r'[\w:.-]{1,80}', v)}
+    path = root / PROBE
+    if path.is_file() and path.stat().st_size > PROBE_CAP:
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps({**names, 'input': shape(event)}) + '\n')
+    return 0
+
+
 # ---------- entry ----------
 
 def ack_cli(paths):
@@ -589,7 +646,7 @@ def main(argv):
     command = argv[0] if argv else ''
     if command == 'ack':
         return ack_cli(argv[1:])
-    if command not in ('guard', 'session-start', 'precompact'):
+    if command not in ('guard', 'session-start', 'precompact', 'probe'):
         print(__doc__)
         return 0 if command in ('', '-h', '--help') else 1
     if os.environ.get('HARNESS_HOOKS', '').strip().lower() == 'off':
@@ -600,11 +657,15 @@ def main(argv):
         event = {}
     if not isinstance(event, dict):
         event = {}
+    if command == 'probe':
+        workspaces = event.get('workspacePaths') or event.get('workspace_roots') or ['.']
+        return probe(project_root({'cwd': event.get('cwd') or workspaces[0]}), event)
     global AGY
     AGY = is_antigravity(event)
     if AGY:
         event = from_antigravity(event)
     root = project_root(event)
+    mark_seen(root, 'antigravity' if AGY else 'claude', EVENT_NAMES[command])
     return {'guard': guard, 'session-start': session_start, 'precompact': precompact}[command](root, event)
 
 

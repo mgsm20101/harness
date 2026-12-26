@@ -24,12 +24,14 @@ def safe_path(root, relative):
         raise ValueError(f'Outside target: {p}')
     return p
 
-TOOLS = ('claude', 'codex', 'antigravity')
+# 'any': every other agent that reads AGENTS.md and .agents/skills (see docs/harness/AGENTS-COMPAT.md).
+TOOLS = ('claude', 'codex', 'antigravity', 'any')
 SCOPES = ('project', 'user')
 # Skills that work without the project files (docs/harness, tools/harness, registry).
 PORTABLE_SKILLS = ('harness-grill',)
-SKILLS_DIR = {'claude': '.claude/skills', 'codex': '.agents/skills', 'antigravity': '.agents/skills'}
-USER_HOME = {'claude': '.claude', 'codex': '.agents', 'antigravity': '.gemini/config'}
+SKILLS_DIR = {'claude': '.claude/skills', 'codex': '.agents/skills', 'antigravity': '.agents/skills',
+              'any': '.agents/skills'}
+USER_HOME = {'claude': '.claude', 'codex': '.agents', 'antigravity': '.gemini/config', 'any': '.agents'}
 # Subagents: Claude Code reads .claude/agents; Antigravity reads .agents/agents (converted by transform()).
 AGENTS_DIR = {'claude': '.claude/agents', 'antigravity': '.agents/agents'}
 # Claude Code tool grants -> Antigravity tool names (Antigravity docs, "Migrate from Claude Code").
@@ -115,7 +117,7 @@ def already_staged(target, dest, new):
 
 def install(source, target=None, apply=False, tool='claude', scope='project', update=False):
     if tool not in TOOLS:
-        raise ValueError(f'Unknown tool: {tool} (use {", ".join(TOOLS)})')
+        raise ValueError(f'Unknown tool: {tool} (use {", ".join(TOOLS)}; "any" fits other agents)')
     if scope not in SCOPES:
         raise ValueError(f'Unknown scope: {scope} (use {", ".join(SCOPES)})')
     if not source.is_dir():
@@ -204,7 +206,7 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', help='project folder; for --scope user defaults to ~/.claude, ~/.agents (codex) or ~/.gemini/config (antigravity)')
+    parser.add_argument('--target', help='project folder; for --scope user defaults to ~/.claude, ~/.agents (codex, any) or ~/.gemini/config (antigravity)')
     parser.add_argument('--tool', choices=TOOLS, default='claude')
     parser.add_argument('--scope', choices=SCOPES, default='project')
     parser.add_argument('--update', action='store_true', help='update an existing install (see module doc)')

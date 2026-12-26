@@ -1,9 +1,9 @@
 #!/bin/sh
 # Quick install of the harness, from a git repository or a local folder.
 # Usage: ./install.sh [--target DIR] [--source GIT_URL|DIR] [--ref BRANCH_OR_TAG]
-#                     [--tool claude|codex|antigravity] [--scope project|user] [--update] [--apply]
+#                     [--tool claude|codex|antigravity|any] [--scope project|user] [--update] [--apply]
 # --scope project (default) needs --target. --scope user installs the portable skills
-# into ~/.claude/skills (claude), ~/.agents/skills (codex) or ~/.gemini/config/skills (antigravity).
+# into ~/.claude/skills (claude), ~/.agents/skills (codex, any) or ~/.gemini/config/skills (antigravity).
 # Without --apply it only previews. A plain install never overwrites; any differing file aborts.
 # --update updates an existing install: untouched harness files are replaced (backed up), changed ones are kept
 # and their new version is staged in .harness-update/.
@@ -22,10 +22,10 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-case "$tool" in claude|codex|antigravity) ;; *) echo "--tool must be claude, codex or antigravity" >&2; exit 2 ;; esac
+case "$tool" in claude|codex|antigravity|any) ;; *) echo "--tool must be claude, codex, antigravity or any (for any other agent)" >&2; exit 2 ;; esac
 case "$scope" in project|user) ;; *) echo "--scope must be project or user" >&2; exit 2 ;; esac
 if [ "$scope" = project ] && [ -z "$target" ]; then
-  echo 'Usage: install.sh --target DIR [--source GIT_URL|DIR] [--ref REF] [--tool claude|codex] [--apply]  (or --scope user)' >&2; exit 2
+  echo 'Usage: install.sh --target DIR [--source GIT_URL|DIR] [--ref REF] [--tool claude|codex|antigravity|any] [--apply]  (or --scope user)' >&2; exit 2
 fi
 
 if command -v python3 >/dev/null 2>&1; then py=python3
@@ -62,6 +62,7 @@ else
   case "$tool" in
     codex) instructions=AGENTS.md; app=Codex ;;
     antigravity) instructions=AGENTS.md; app=Antigravity ;;
+    any) instructions=AGENTS.md; app='your agent' ;;
     *) instructions=CLAUDE.md; app='Claude Code' ;;
   esac
   echo "Next: merge docs/harness/CLAUDE.fragment.md into the project $instructions, then restart $app."

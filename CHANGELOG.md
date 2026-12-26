@@ -1,6 +1,23 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.12.0] - 2026-12-22
+Class: feature. Works with any agent, not only the ones with an adapter.
+### Added
+- Installer `--tool any` (npx, `install.ps1`, `install.sh`): skills in `.agents/skills/`, no subagents, `AGENTS.md`; user scope in `~/.agents/skills`. An unknown tool name now points to it.
+- `docs/harness/AGENTS-COMPAT.md`: the install option per agent, equivalents and fallbacks for the tools that skills name, and how to add hooks for a new agent.
+- `docs/harness/templates/pre-commit` and `templates/harness-ci.yml`: the project checks at commit and on the server. harness-start installs them after approval and never replaces an existing hook.
+- `.harness/hooks-seen.json`: each harness hook records when it last ran; `validate.py --audit` prints it, or "configured, but never ran".
+- `hooks.py probe`: records the field names and types of an unknown agent's hook input in `.harness/probe.jsonl`; no values except the event and tool names.
+- `validate.py --audit --tool any` (detected automatically): AGENTS.md rules, skills, stop checks, pre-commit, CI, secrets.
+### Changed
+- `CLAUDE.fragment.md` reads correctly in `AGENTS.md` for any agent. If you merged it before, merge it again.
+- The audit detects the tool from the installed files, so a Codex install is now audited as `any`.
+### Known limits
+- Without hooks the rules are guidance; a pre-commit hook can be skipped with `--no-verify`; CI stops a merge only as a required check.
+- No Codex, Copilot or Cursor hook adapter yet: each needs a probe from a real run first.
+- The 1.11 live checks in Antigravity are still not run.
+
 ## [1.11.0] - 2026-12-15
 Class: feature. Google Antigravity support, checked against its official docs (hooks, skills, custom agents, rules).
 ### Added

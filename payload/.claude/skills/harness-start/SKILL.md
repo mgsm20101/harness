@@ -36,7 +36,16 @@ The hooks run `python`. If the project uses `python3` or `py`, change the comman
 4. Say what differs from Claude Code: there is no PreCompact hook (Antigravity's own `/compact` keeps the working state), and the Claude permission rules do not apply; Antigravity's permission preset and sandbox do. The hooks run from the workspace folder with `python`; if they never fire, put the full path to `tools/harness/hooks.py` in the command.
 5. Run `python tools/harness/validate.py --audit` and report what is still missing.
 
-For Codex, put the same rules as text in AGENTS.md (see `CLAUDE.fragment.md`). Permissions are not a sandbox: for untrusted code or risky commands, also work in a container, a devcontainer or a cloud session.
+## Any other agent
+Merge `docs/harness/CLAUDE.fragment.md` into `AGENTS.md` after approval. `docs/harness/AGENTS-COMPAT.md` lists what to use when a skill names a tool this agent does not have. There are no harness hooks here, so recommend the git and CI checks below.
+
+## Git and CI checks (any agent, once per project)
+They run the project checks whoever wrote the code. Offer them when `checks.json` has checks. Install each one only after the user approves it:
+1. **pre-commit:** find the path with `git rev-parse --git-path hooks/pre-commit`. If no hook exists there, copy `docs/harness/templates/pre-commit` to it and make it executable. If the project already has a hook, husky or the pre-commit tool, do not replace it: show the line to add, `python tools/harness/check.py --root . --on stop`. If the harness is in a subfolder of the repository, set `project=` in the copy. Say that every commit now waits for the `stop` checks, and that each clone needs its own copy.
+2. **CI:** for GitHub, copy `docs/harness/templates/harness-ci.yml` to `.github/workflows/harness.yml` and add the project's setup steps and default branch. For another CI, add the same two commands to its config. Tell the user to make it a required check; you cannot do that for them.
+3. Run `python tools/harness/check.py` once and report the result before the user relies on either.
+
+Permissions are not a sandbox: for untrusted code or risky commands, also work in a container, a devcontainer or a cloud session.
 
 ## Workflow integration
 For end-to-end work, continue with the bundled harness-workflow. It requires no external workflow skills.
