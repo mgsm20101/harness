@@ -1,5 +1,5 @@
 # Claude Code Project Harness Starter
-Version 1.12.0 • 2026-12-22 • Python 3.10+ • No third-party Python packages.
+Version 1.12.1 • 2026-12-26 • Python 3.10+ • No third-party Python packages.
 
 Reusable project/document governance, not an application framework. Original starter inspired by Spec Kit and Superpowers; neither is bundled or required. Existing project skills were not supplied and have NOT been audited. No claim of live Claude Code execution is made.
 
@@ -8,11 +8,11 @@ Reusable project/document governance, not an application framework. Original sta
 ## Install with npx (Node 18+, Python 3.10+, git)
 Run it inside your project. It asks which tool (Claude Code, Codex, Antigravity or any other agent) and where: this project (the full harness) or the tool for every project (the portable skills). It then previews, and installs after you confirm.
 ```powershell
-npx github:mgsm20101/harness#v1.12.0
+npx github:mgsm20101/harness#v1.12.1
 ```
 Without questions: `--tool claude|codex|antigravity|any`, `--scope project|user`, `--target DIR`, `--yes` (install without asking), `--dry-run` (preview only). Without a terminal and without `--yes`, it only previews.
 ```powershell
-npx github:mgsm20101/harness#v1.12.0 --tool claude --scope user --yes
+npx github:mgsm20101/harness#v1.12.1 --tool claude --scope user --yes
 ```
 
 ## Fast install (git or local folder)
@@ -25,10 +25,10 @@ npx github:mgsm20101/harness#v1.12.0 --tool claude --scope user --yes
 .\install.ps1 -Target D:\work\my-app -Apply
 ```
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.1 -Apply
 ```
 ```sh
-./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v1.12.0 --apply
+./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v1.12.1 --apply
 ```
 
 `-Tool claude|codex|antigravity|any` picks the skills folder: `.claude/skills` for Claude, or `.agents/skills` for Codex and `any` (no subagents) and Antigravity (subagents converted into `.agents/agents`). `-Scope user` installs only the portable skills (today `harness-grill`) into `~/.claude/skills` or `~/.agents/skills`, with no `-Target`. The sh wrapper uses `--tool` and `--scope`.
@@ -47,9 +47,9 @@ python "/absolute/path/to/project/tools/harness/validate.py" --root "/absolute/p
 
 On Windows use `py -3` instead of `python` if needed. The first command previews. The second creates missing files only. Any differing destination file aborts the entire preflight; identical files are skipped. There is no overwrite flag, deletion, Git operation, package installation, hook, or network operation. Installation is not transactional against concurrent writers: do not edit the destination while installing. On an I/O failure, inspect the printed created paths and rerun; existing files remain intact.
 
-New project: copy the relevant content of `docs/harness/CLAUDE.fragment.md` into a new root `CLAUDE.md` yourself. Existing project: review and merge the fragment into the existing file; never replace its instructions. The installer deliberately does not create or modify root CLAUDE.md or AGENTS.md.
+New project: copy the relevant content of `docs/harness/CLAUDE.fragment.md` into a new root `CLAUDE.md` (Claude Code) or `AGENTS.md` (any other agent) yourself. Existing project: review and merge the fragment into the existing file; never replace its instructions. The installer deliberately does not create or modify root CLAUDE.md or AGENTS.md.
 
-Open Claude Code at the project root. Use `/harness-workflow` for the standalone feature/bug lifecycle (see `docs/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md`, restart the session and inspect any skill-name collisions in other scopes.
+Open your agent at the project root. Use `/harness-workflow` for the standalone feature/bug lifecycle (see `docs/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md` (`.agents/skills/` for other agents), restart the session and inspect any skill-name collisions in other scopes.
 
 ## Package map
 - `payload/.claude/skills/`: nineteen project-scoped skills.
@@ -172,6 +172,6 @@ The harness versions itself with its own rules (`VERSION`, `CHANGELOG.md`, this 
 ## Version 1.2: fully standalone
 No Spec Kit or Superpowers installation, discovery, invocation or configuration is required. Their ideas are references only. The bundled harness-plan, harness-implement and harness-review procedures cover requirements, planning, task decomposition, TDD, root-cause diagnosis, review and final verification. harness-workflow coordinates them and persists status.
 
-Use `/harness-workflow` with your request. For planning only use `/harness-plan`; for an authorized task or bug use `/harness-implement`; for review use `/harness-review`. Targeted repairs of existing files are supported, while installation remains non-overwriting. Existing project skills are optional, not dependencies. Claude Code and the application's own build/test tools are separate runtime requirements; Python 3.10+ supports the installer and document validator.
+Use `/harness-workflow` with your request. For planning only use `/harness-plan`; for an authorized task or bug use `/harness-implement`; for review use `/harness-review`. Targeted repairs of existing files are supported, while installation remains non-overwriting. Existing project skills are optional, not dependencies. The agent and the application's own build/test tools are separate runtime requirements; Python 3.10+ supports the installer and document validator.
 
 احتفظنا بأفكار التخطيط والاختبار كمرجع، لكن كل إجراءات العمل أصبحت داخل الحزمة نفسها. لا تحتاج تثبيت الأداتين أو ربطهما.

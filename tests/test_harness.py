@@ -727,6 +727,41 @@ class HookTests(unittest.TestCase):
         code,out=stop(); self.assertEqual(0,code); self.assertEqual('continue',out['decision']); self.assertIn('attempt 1',out['reason'])
         code,out=stop(continuationActive=True); self.assertIn('attempt 2',out['reason'])
         code,out=stop(continuationActive=True); self.assertEqual('stop',out['decision'])
+    def stop_hook(self,**env):
+        return subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--hook'],input=b'{}',
+                              capture_output=True,env=self.env(**env),timeout=60).returncode
+    def test_stop_hook_sees_every_change(self):
+        self.git_init()
+        def git(*args):
+            subprocess.run(['git','-C',str(self.root),'-c','user.name=t','-c','user.email=t@example.com',*args],check=True,capture_output=True)
+        # The check fails when any code file contains BAD, and counts its runs in the ignored .harness folder.
+        self.write('.gitignore','.harness/\n')
+        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'c','command':[sys.executable,'check_me.py']}]}))
+        self.write('check_me.py',"import pathlib,sys\nopen('.harness/runs','a').write('x')\n"
+                   "sys.exit(any('BAD' in p.read_text(encoding='utf-8') for p in pathlib.Path('src').rglob('*.py')))\n")
+        runs=lambda: len((self.root/'.harness/runs').read_text())
+        self.write('src/a.py','ok\n'); self.write('.harness/x','')
+        git('add','-A')
+        self.assertEqual(0,self.stop_hook())
+        self.write('src/a.py','BAD\n'); git('add','-A')
+        self.assertEqual(2,self.stop_hook())  # staged before the first commit
+        self.write('src/a.py','ok\n'); git('add','-A'); git('commit','-qm','one')
+        self.write('src/ملف.py','ok\n')
+        self.assertEqual(0,self.stop_hook()); count=runs()
+        self.assertEqual(0,self.stop_hook()); self.assertEqual(count,runs())  # nothing changed: skipped
+        self.write('src/ملف.py','BAD\n')
+        self.assertEqual(2,self.stop_hook())  # an untracked file changed after the pass
+        self.write('src/ملف.py','ok\n'); git('add','-A'); git('commit','-qm','two')
+        self.assertEqual(0,self.stop_hook())
+        self.write('src/a.py','BAD\n'); git('commit','-qam','three')
+        self.assertEqual(2,self.stop_hook())  # broken in a commit, so the tree is clean again
+    def test_off_switch_stops_the_stop_hook(self):
+        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'bad','command':[sys.executable,'-c','raise SystemExit(1)']}]}))
+        self.assertEqual(2,self.stop_hook())
+        self.assertEqual(0,self.stop_hook(HARNESS_HOOKS='off'))
+        r=subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--on','stop'],capture_output=True,
+                         env=self.env(HARNESS_HOOKS='off'),timeout=60)
+        self.assertEqual(2,r.returncode)  # pre-commit and CI still check
     def test_audit_antigravity(self):
         (self.root/'.agents').mkdir()
         hooks_json=json.loads((BASE/'payload/docs/harness/hooks.antigravity.json').read_text(encoding='utf-8'))

@@ -1,6 +1,6 @@
 # Standalone workflow
 
-All procedures are bundled under `.claude/skills/harness-*`. No Spec Kit, Superpowers, plugin discovery, upstream commands or external workflow service is required. SOURCES.md records inspiration only. Claude Code executes the instructions; Python 3.10+ supports optional installer/document validation. Application builds/tests still need that application's own toolchain.
+All procedures are bundled as `harness-*` skills in `.claude/skills/` (Claude Code, Cline) or `.agents/skills/` (other agents; see AGENTS-COMPAT.md). No Spec Kit, Superpowers, plugin discovery, upstream commands or external workflow service is required. SOURCES.md records inspiration only. Your agent executes the instructions; Python 3.10+ supports optional installer/document validation. Application builds/tests still need that application's own toolchain.
 
 | Stage | Bundled procedure | Exit condition |
 |---|---|---|
@@ -18,10 +18,11 @@ All procedures are bundled under `.claude/skills/harness-*`. No Spec Kit, Superp
 | Verify | harness-evidence | fresh actual checks at final revision; limitations recorded |
 | Close | harness-close | requirement coverage, review disposition and supported acceptance |
 | Handover | harness-handover | durable state and next exact action |
-
 | Release | harness-release | version bumped by change class, CHANGELOG written, release verified; tag only on user approval |
 
 Feature: start → classify → grill → plan ⇄ SWOT refine → implement/test → review → verify → close → release → handover.
+
+Bug: report (harness-bug) → start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close → release (PATCH, with the next release) → handover, then learn (harness-learn).
 
 ## Change class: size decides depth and version
 Classify every request at start, confirm it during grill, and record `class` in the run record and the feature narrative. Each class sets how much process runs and which version part is bumped (Semantic Versioning: MAJOR.MINOR.PATCH).
@@ -40,12 +41,11 @@ Rules:
 - One release takes the largest class among the closed features it contains.
 - Second critic (`major` only): after critic A converges, a separate critic B reviews once. B's critical or high issues re-enter the loop with the prefix `B-` and share the same 5-round limit. The `major` review stage uses the same pattern.
 - Stall detection applies to every class: a round whose issues have the same locations and types as the previous round (IDs are ignored) stops the loop, and the remaining weaknesses go to the user.
-Bug: report (harness-bug) → start → diagnose → fix plan ⇄ SWOT refine → failing regression → minimal fix → review → verify → close → learn (harness-learn).
 
-Limits: the same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. Then the task is `blocked` and the user decides. Every task starts by reading the matching rules in LESSONS.md. `tools/harness/check.py` runs the project checks listed in `checks.json`; in Claude Code a Stop hook can run it before every finish. In Claude Code, `tools/harness/hooks.py` also gates the first edit of each code file set until the facts are stated, blocks git hook bypasses, and injects session memory at start; suggest `/compact` after plan approval and before review.
+Limits: the same failure gets at most 3 fix attempts, and the same review finding at most 3 rounds. Then the task is `blocked` and the user decides. Every task starts by reading the matching rules in LESSONS.md. `tools/harness/check.py` runs the project checks listed in `checks.json`; in Claude Code and Antigravity a Stop hook can run it before every finish. There, `tools/harness/hooks.py` also gates the first edit of each code file set until the facts are stated, blocks git hook bypasses, and injects session memory at start; suggest `/compact` after plan approval and before review.
 
 ## Orchestrator and subagents
-The main Claude Code session running harness-workflow is the orchestrator. Subagents cannot start subagents, so coordination never moves into one. Stages are delegated to `.claude/agents/harness-explorer`, `harness-planner`, `harness-critic`, `harness-implementer` and `harness-reviewer`. Each writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends its reply with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the result file, and marks the stage blocked if both are missing; it never assumes a silent subagent succeeded. Without subagent support the orchestrator runs the same procedure inline and labels it. Amend existing spec/tasks only as needed; do not force a new feature specification for a small regression.
+The main session running harness-workflow is the orchestrator. Subagents cannot start subagents, so coordination never moves into one. Stages are delegated to the subagents in `.claude/agents/` (Antigravity: `.agents/agents/`): `harness-explorer`, `harness-planner`, `harness-critic`, `harness-implementer` and `harness-reviewer`. Each writes `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and ends its reply with a `HARNESS-RESULT` block. The orchestrator reads the block, falls back to the result file, and marks the stage blocked if both are missing; it never assumes a silent subagent succeeded. Without subagent support the orchestrator runs the same procedure inline and labels it. Amend existing spec/tasks only as needed; do not force a new feature specification for a small regression.
 Resume: read the workflow record and working tree, invalidate stale evidence, then continue the first incomplete stage. A changed requirement invalidates dependent planning and coverage; changed code requires fresh verification. Governance-only requests do not authorize code implementation.
 
 ## Testing and completion

@@ -1,4 +1,10 @@
 # Verification
+1.12.1 (2026-12-26): Stop hook fixes. 76 unittest checks pass, including:
+- Stop hook in a real git repository: skipped when nothing changed; run again after a change to an untracked file (with an Arabic name), after a commit, and for staged files before the first commit.
+- `HARNESS_HOOKS=off` stops `check.py --hook` but not `check.py --on stop`.
+
+Not tested: a live agent session with this version. The open items of 1.12.0 below still apply.
+
 1.12.0 (2026-12-22): any agent. 74 unittest checks pass, including:
 - installer: `any` puts the skills in `.agents/skills`, no subagents and no `.claude` folder; an update right after stages nothing; user scope; an unknown tool points to `any`.
 - every SKILL.md follows the agentskills.io limits (name equals the folder, description at most 1,024 characters); the fragment is under 8 KB.

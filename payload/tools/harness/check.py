@@ -6,7 +6,8 @@ Commands run without a shell, each with a timeout. Exit codes: 0 all passed, 2 a
   - exit 2 (Antigravity: {"decision": "continue"}) sends the failure back, so the agent fixes it before stopping;
   - after MAX_ATTEMPTS failures in one turn it lets Claude stop and tells the user;
   - it skips the run when nothing changed since the last pass;
-  - with no checks.json or no "stop" checks it does nothing.
+  - with no checks.json or no "stop" checks it does nothing;
+  - HARNESS_HOOKS=off turns it off (the pre-commit hook and CI do not use --hook, so they still check).
 """
 from pathlib import Path
 import argparse
@@ -79,13 +80,23 @@ def summary(results):
 
 
 def fingerprint(root):
-    """Hash of the working-tree changes, or None outside git."""
+    """Hash of the commit, the changes to tracked files and the content of untracked files.
+    None outside git and before the first commit: the checks then always run."""
+    def git(*args):
+        return subprocess.run(['git', *args], cwd=root, capture_output=True, check=True).stdout
     try:
-        status = subprocess.run(['git', 'status', '--porcelain'], cwd=root, capture_output=True, check=True).stdout
-        diff = subprocess.run(['git', 'diff', 'HEAD'], cwd=root, capture_output=True).stdout
+        total = hashlib.sha256(b'\0'.join([git('rev-parse', 'HEAD'), git('status', '--porcelain'), git('diff', 'HEAD')]))
+        # git status and git diff do not show the content of untracked files.
+        for name in git('ls-files', '--others', '--exclude-standard', '-z', '--', ':/').split(b'\0'):
+            path = Path(root, os.fsdecode(name))
+            total.update(b'\0' + name + b'\0')
+            if name and path.is_file():
+                with path.open('rb') as handle:
+                    while chunk := handle.read(1 << 20):
+                        total.update(chunk)
     except (OSError, subprocess.CalledProcessError):
         return None
-    return hashlib.sha256(status + b'\0' + diff).hexdigest()
+    return total.hexdigest()
 
 
 def read_state(root):
@@ -102,6 +113,8 @@ def write_state(root, state):
 
 
 def hook(root, root_given=True):
+    if os.environ.get('HARNESS_HOOKS', '').strip().lower() == 'off':
+        return 0
     try:
         event = json.loads(sys.stdin.read() or '{}')
     except (OSError, ValueError):

@@ -2,7 +2,7 @@
 النسخة 1.12 • English version: [GUIDE.en.md](GUIDE.en.md)
 
 ## 1. ما هو الهارنس؟
-الهارنس طريقة عمل منظمة تضيفها لأي مشروع تفتحه في Claude Code. مع الهارنس يحصل Claude على:
+الهارنس طريقة عمل منظمة تضيفها لأي مشروع تفتحه بأي AI coding agent، مثل Claude Code أو Antigravity أو Codex أو Cursor. الجدول في [AGENTS-COMPAT.md](AGENTS-COMPAT.md) يوضح ما يحصل عليه كل واحد. الدليل يقول "Claude" للاختصار، والمقصود الـ agent الذي تستخدمه. مع الهارنس يحصل على:
 - خريطة للمشروع.
 - خطط تُنتقد وتُعدّل قبل كتابة الكود.
 - اختبارات ومراجعة قبل اعتبار أي شيء منتهياً.
@@ -11,7 +11,7 @@
 الهارنس ليس framework للتطبيق. لا يبني تطبيقك ولا يختبره ولا ينشره، بل يجعل Claude يستخدم أدوات مشروعك نفسها ويسجّل ما حدث فعلاً.
 
 ## 2. المتطلبات
-- Claude Code مفتوح على المجلد الرئيسي للمشروع.
+- أي AI coding agent مفتوح على المجلد الرئيسي للمشروع. الـ hooks تعمل مع Claude Code و Antigravity فقط.
 - Python 3.10 أو أحدث (على Windows: `py -3`). يحتاجه الـ installer و `validate.py` و `scan.py`.
 - Git: اختياري لكنه مستحسن. يلزم للتثبيت من repository، ولاكتشاف الملفات المتغيرة أو المنقولة أو القديمة.
 
@@ -28,7 +28,7 @@
 الأمر الأول معاينة فقط. الثاني ينشئ الملفات ثم يشغّل الـ validator. للتثبيت مباشرة من repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.1 -Apply
 ```
 
 على Linux أو macOS استخدم: `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`
@@ -37,7 +37,7 @@
 
 الـ installer لا يكتب فوق أي ملف. لو وجد ملفاً موجوداً بمحتوى مختلف، لا يثبّت أي شيء ويذكر اسم الملف.
 
-**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.12.0`. سيسألك سؤالين:
+**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.12.1`. سيسألك سؤالين:
 1. الأداة: Claude Code أو Codex أو Antigravity أو أي agent آخر.
 2. المكان: هذا المشروع (الهارنس كاملاً)، أو الأداة نفسها لكل المشاريع (الـ skills المستقلة فقط).
 
@@ -46,8 +46,9 @@
 **الأداة ومكان التثبيت.**
 - `-Tool claude` (الافتراضي): الـ skills في `.claude/skills/`، والـ agents في `.claude/agents/`.
 - `-Tool codex`: الـ skills في `.agents/skills/`. الـ subagents الخاصة بـ Claude لا تُثبَّت، فينفذ Codex كل المراحل بنفسه (`mode: inline`). ادمج الـ fragment في `AGENTS.md` بدلاً من `CLAUDE.md`.
+- `-Tool antigravity` و `-Tool any`: راجع "Antigravity" و "أي agent آخر" في القسم 9.
 - `-Scope project` (الافتراضي): الهارنس كاملاً في الفولدر المحدد بـ `-Target`.
-- `-Scope user`: الـ skills التي تعمل بدون ملفات المشروع فقط (حالياً `harness-grill`). تُثبَّت في `~/.claude/skills` لـ Claude، أو في `~/.agents/skills` لـ Codex، وتصبح متاحة في كل المشاريع. باقي الهارنس يحتاج ملفات المشروع، لذلك يذكره الـ installer ضمن ما لم يُثبَّت.
+- `-Scope user`: الـ skills التي تعمل بدون ملفات المشروع فقط (حالياً `harness-grill`). تُثبَّت في `~/.claude/skills` لـ Claude، أو في `~/.agents/skills` لـ Codex و `any`، أو في `~/.gemini/config/skills` لـ Antigravity، وتصبح متاحة في كل المشاريع. باقي الهارنس يحتاج ملفات المشروع، لذلك يذكره الـ installer ضمن ما لم يُثبَّت.
 
 ```powershell
 .\install.ps1 -Target D:\work\my-app -Tool codex -Apply
@@ -56,8 +57,8 @@
 ```
 
 **بعد التثبيت:**
-1. ادمج محتوى `docs/harness/CLAUDE.fragment.md` في ملف `CLAUDE.md` الخاص بالمشروع (أنشئه لو غير موجود). لا تستبدل التعليمات الموجودة.
-2. أعد تشغيل Claude Code على المشروع ليكتشف الـ skills والـ agents.
+1. ادمج محتوى `docs/harness/CLAUDE.fragment.md` في ملف `CLAUDE.md` الخاص بالمشروع لو تستخدم Claude Code، أو في `AGENTS.md` مع أي agent آخر (أنشئه لو غير موجود). لا تستبدل التعليمات الموجودة.
+2. أعد تشغيل الـ agent على المشروع ليكتشف الـ skills والـ agents.
 3. اكتب `/harness` وتأكد من ظهور أوامر `harness-*`.
 
 ## 4. أول جلسة
@@ -128,7 +129,7 @@
 
 يتأكد أن الـ bug غير مسجل من قبل، ثم يحفظه برقم `BUG-NNN` في `docs/harness/bugs/`. بعدها تختار:
 - **إصلاح الآن:** يمر بخطوات الإصلاح التالية، ويصدر كـ PATCH.
-- **لاحقاً:** يبقى مفتوحاً، و `/harness-status` يعرض الـ bugs المفتوحة مرتبة حسب الخطورة.
+- **لاحقاً:** يأخذ حالة `triaged`، و `/harness-status` يعرض الـ bugs المفتوحة مرتبة حسب الخطورة.
 - **لن يُصلح**، أو **مكرر**.
 
 لا يُغلق الـ bug إلا بعد تسجيل regression test ناجح على نفس revision الإصلاح.
@@ -236,7 +237,7 @@
 
 لو غاب البلوك يقرأ المنسّق الملف. ولو غاب الاثنان تُعلَّم المرحلة `blocked` وتُعاد أو تُنفَّذ مباشرة. لا تُعتبر أي مرحلة ناجحة بالافتراض.
 
-لو بيئة Claude Code عندك لا تدعم الـ agents، تُنفَّذ نفس الخطوات في الجلسة الرئيسية وتُعلَّم `mode: inline`.
+لو الأداة عندك لا تدعم الـ subagents، تُنفَّذ نفس الخطوات في الجلسة الرئيسية وتُعلَّم `mode: inline`.
 
 ## 8. أين توجد الأشياء
 | المسار | المحتوى |
@@ -393,9 +394,9 @@ python tools/harness/validate.py --audit
 ## 11. تحديث الهارنس وإزالته
 - **التحديث.** اعمل commit لشغلك أولاً. بعدها نفّذ نفس أمر npx داخل المشروع، وهو سيكتشف أن الهارنس موجود ويتحول إلى وضع التحديث:
   ```powershell
-  npx github:mgsm20101/harness#v1.12.0
+  npx github:mgsm20101/harness#v1.12.1
   ```
-  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.12.0 -Update -Apply`)
+  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.12.1 -Update -Apply`)
 
   يعرض عليك الخطة أولاً: الملفات الجديدة، والملفات التي سيحدّثها، والملفات التي سيتركها كما هي. بعد ذلك:
   - ملفات الهارنس التي لم تعدّلها تُستبدل، وتُحفظ النسخة القديمة في `.harness-update/<date>/backup/`.
@@ -403,14 +404,14 @@ python tools/harness/validate.py --audit
   - `registry.json` و `STATUS.md` فيهما بيانات مشروعك، ولا يُلمسان أبداً.
   - ملف `docs/harness/HARNESS-VERSION` يوضح النسخة المثبتة.
 
-  بعد التحديث، راجع `CLAUDE.fragment.md` لترى السطور الجديدة وتضيفها إلى `CLAUDE.md`، ثم أعد تشغيل Claude Code. عند الانتهاء احذف `.harness-update/` أو استبعده من git.
+  بعد التحديث، راجع `CLAUDE.fragment.md` لترى السطور الجديدة وتضيفها إلى `CLAUDE.md` أو `AGENTS.md`، ثم أعد تشغيل الـ agent. عند الانتهاء احذف `.harness-update/` أو استبعده من git.
 - **الإزالة.** احذف فقط ملفات الهارنس التي راجعتها: `.claude/skills/harness-*` و `.claude/agents/harness-*` و `tools/harness/`. احتفظ بسجلات `docs/harness/` لو أردت الاحتفاظ بالتاريخ.
 - **إزالة الـ hooks فقط.** في `.claude/settings.json` احذف الـ PreToolUse entries الاثنين، والـ SessionStart entry، والـ PreCompact entry التي تشغّل `tools/harness/hooks.py`، وقواعد ask و deny الخاصة بالهارنس. بعدها شغّل `python tools/harness/validate.py --audit` لتتأكد أنها أُزيلت.
 
 ## 12. حل المشاكل
 | المشكلة | الحل |
 |---|---|
-| الأوامر لا تظهر | أعد تشغيل Claude Code على مجلد المشروع، وتأكد من وجود `.claude/skills/harness-*/SKILL.md`، وابحث عن skill بنفس الاسم في مكان آخر |
+| الأوامر لا تظهر | أعد تشغيل الـ agent على مجلد المشروع، وتأكد من وجود `.claude/skills/harness-*/SKILL.md` (أو `.agents/skills/` مع Codex و Antigravity و `any`)، وابحث عن skill بنفس الاسم في مكان آخر |
 | التثبيت يقول "Conflict; no files installed" | يوجد ملف بمحتوى مختلف، وغالباً يكون من نسخة أقدم. قارنه وادمجه يدوياً |
 | `Python 3.10+ not found` | ثبّت Python، أو تأكد أن `py -3` أو `python` يعمل في الـ terminal |
 | مساعد لم يرجّع شيئاً | ابحث عن ملف نتيجته في `docs/harness/runs/`. لو غير موجود فالمرحلة `blocked`: اطلب من Claude إعادتها |

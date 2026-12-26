@@ -2,12 +2,12 @@
 Version 1.12 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
-The harness adds a disciplined way of working to any project you open in Claude Code. It gives Claude a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
+The harness adds a disciplined way of working to any project you open with an AI coding agent: Claude Code, Antigravity, Codex, Cursor and others ([AGENTS-COMPAT.md](AGENTS-COMPAT.md) shows what each one gets). This guide says "Claude" for short; read it as your agent. The harness gives it a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
 
 It is not an application framework. It does not build, test or deploy your app: it makes Claude use your project's own tools, and record what actually happened.
 
 ## 2. Requirements
-- Claude Code, opened at the project root.
+- An AI coding agent, opened at the project root. Hooks work in Claude Code and Antigravity only.
 - Python 3.10 or newer (`py -3` on Windows) for the installer, `validate.py` and `scan.py`.
 - Git, optional but recommended: it is needed to install from a repository and to detect changed, renamed or stale files.
 
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.1 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.12.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.12.1`. It asks:
 1. Which tool: Claude Code, Codex, Antigravity or any other agent.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 
@@ -42,8 +42,9 @@ It shows what it will write and installs only after you answer `y`. To skip the 
 **Which tool, and where.**
 - `-Tool claude` (default): skills go in `.claude/skills/`, agents in `.claude/agents/`.
 - `-Tool codex`: skills go in `.agents/skills/`. The Claude subagents are skipped, so Codex runs every stage itself (`mode: inline`). Merge the fragment into `AGENTS.md` instead of `CLAUDE.md`.
+- `-Tool antigravity` and `-Tool any`: see "Antigravity" and "Any other agent" in section 9.
 - `-Scope project` (default): the full harness, in the folder given by `-Target`.
-- `-Scope user`: only the skills that work without the project files (today `harness-grill`). They go into `~/.claude/skills` (Claude) or `~/.agents/skills` (Codex) and are available in every project. The rest of the harness needs the project files, so the installer lists it as not installed.
+- `-Scope user`: only the skills that work without the project files (today `harness-grill`). They go into `~/.claude/skills` (Claude), `~/.agents/skills` (Codex and `any`) or `~/.gemini/config/skills` (Antigravity) and are available in every project. The rest of the harness needs the project files, so the installer lists it as not installed.
 
 ```powershell
 .\install.ps1 -Target D:\work\my-app -Tool codex -Apply
@@ -52,8 +53,8 @@ It shows what it will write and installs only after you answer `y`. To skip the 
 ```
 
 **After installing:**
-1. Merge `docs/harness/CLAUDE.fragment.md` into your project's `CLAUDE.md` (create it if missing). Never replace existing instructions.
-2. Restart Claude Code in the project so it discovers the skills and agents.
+1. Merge `docs/harness/CLAUDE.fragment.md` into your project's `CLAUDE.md` for Claude Code, or `AGENTS.md` for any other agent (create it if missing). Never replace existing instructions.
+2. Restart your agent in the project so it discovers the skills and agents.
 3. Type `/harness` and check that the `harness-*` commands appear.
 
 ## 4. Your first session
@@ -100,7 +101,7 @@ Claude first searches the code and logs for the error. It then asks only what is
 
 It checks for a duplicate and saves the report as `BUG-NNN` in `docs/harness/bugs/`. Then you choose:
 - **Fix now:** it goes through the bug flow below and is released as a PATCH.
-- **Later:** it stays open, and `/harness-status` lists open bugs by severity.
+- **Later:** it is marked `triaged`, and `/harness-status` lists open bugs by severity.
 - **Won't fix**, or **duplicate**.
 
 A bug is closed only when a passing regression test at the fix revision is recorded.
@@ -167,7 +168,7 @@ The main Claude session is always the coordinator. It hands single stages to hel
 
 Every helper must save its result to `docs/harness/runs/<RUN-ID>/<stage>-<round>.md` and end its reply with a `HARNESS-RESULT` block (status, outputs, issues, next action). If the block is missing, the coordinator reads the file. If both are missing, the stage is marked blocked and rerun or done directly. A stage is never assumed to have succeeded.
 
-If your Claude Code setup has no agent support, the same steps run in the main session and are labelled `mode: inline`.
+If your agent has no subagents, the same steps run in the main session and are labelled `mode: inline`.
 
 ## 8. Where things live
 | Path | Contents |
@@ -306,9 +307,9 @@ They work with every agent and every person. `/harness-start` installs them afte
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v1.12.0
+  npx github:mgsm20101/harness#v1.12.1
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.12.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.12.1 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.harness-update/<date>/backup/`.
@@ -316,14 +317,14 @@ They work with every agent and every person. `/harness-start` installs them afte
   - `registry.json` and `STATUS.md` hold your project data and are never touched.
   - `docs/harness/HARNESS-VERSION` shows the installed version.
 
-  After the update, check `CLAUDE.fragment.md` for new lines to bring into your `CLAUDE.md`, then restart Claude Code. Delete `.harness-update/` when you are done, or keep it out of git.
+  After the update, check `CLAUDE.fragment.md` for new lines to bring into your `CLAUDE.md` or `AGENTS.md`, then restart your agent. Delete `.harness-update/` when you are done, or keep it out of git.
 - **Remove.** Delete only the harness files you have checked (`.claude/skills/harness-*`, `.claude/agents/harness-*`, `tools/harness/`). Keep `docs/harness/` records if you want the history.
 - **Remove only the hooks.** In `.claude/settings.json` delete the two PreToolUse entries, the SessionStart entry and the PreCompact entry that run `tools/harness/hooks.py`, and the harness ask and deny rules. Then run `python tools/harness/validate.py --audit` to confirm they are gone.
 
 ## 12. Troubleshooting
 | Problem | Fix |
 |---|---|
-| Commands don't appear | Restart Claude Code at the project root; check `.claude/skills/harness-*/SKILL.md` exists; look for a skill with the same name in another scope. |
+| Commands don't appear | Restart your agent at the project root; check `.claude/skills/harness-*/SKILL.md` exists (`.agents/skills/` for Codex, Antigravity and `any`); look for a skill with the same name in another scope. |
 | Install says "Conflict; no files installed" | A file already exists with different content (often an older version). Compare and merge by hand. |
 | `Python 3.10+ not found` | Install Python, or make sure `py -3` or `python` works in the terminal. |
 | A helper returned nothing | Look for its result file under `docs/harness/runs/`. If it is missing, the stage is blocked: ask Claude to rerun that stage. |

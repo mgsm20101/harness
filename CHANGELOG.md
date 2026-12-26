@@ -1,6 +1,15 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.12.1] - 2026-12-26
+Class: small. Fixes found while drawing the documents as diagrams.
+### Fixed
+- `check.py --hook` skipped the project checks after a pass although the code had changed, when the change was in an untracked file, was already committed, or was staged before the first commit. The fingerprint now covers the commit and the content of untracked files; before the first commit the checks always run.
+- `HARNESS_HOOKS=off` now turns off the Stop hook too, as the guides said. The pre-commit hook and CI still check.
+- WORKFLOW.md: the Release row is inside the stage table; the bug path is on its own line and includes release and handover.
+- `triaged` has a meaning: harness-bug sets it when the user chooses "Later". `open` means no decision yet.
+- GUIDE.en, GUIDE.ar, WORKFLOW, INTEGRATION and README no longer say the harness needs Claude Code; the user-scope folders of Antigravity and `any` are listed.
+
 ## [1.12.0] - 2026-12-22
 Class: feature. Works with any agent, not only the ones with an adapter.
 ### Added

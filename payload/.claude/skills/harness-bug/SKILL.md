@@ -42,7 +42,7 @@ Search the registry and `docs/harness/bugs/` for records with the same error, ar
 
 ## 4. Decide (single select)
 - **Fix now** (recommended for critical and high).
-- **Later:** stays `open`; harness-status lists it.
+- **Later:** status `triaged`; harness-status lists it.
 - **Won't fix:** status `wontfix`, with the reason and who decided.
 - **Duplicate:** status `duplicate`, with `duplicate_of: BUG-NNN`.
 
