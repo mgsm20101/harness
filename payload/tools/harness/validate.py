@@ -501,6 +501,19 @@ def hook_commands(settings):
                 if isinstance(h,dict) and h.get('type') == 'command':
                     yield event, ' '.join(str(x) for x in [h.get('command','')] + list(h.get('args') or [])).replace('\\','/')
 
+def covers_lean_ctx(settings):
+    """True when a PreToolUse guard entry also runs for the lean-ctx edit and shell tools."""
+    hooks = settings.get('hooks') if isinstance(settings.get('hooks'),dict) else {}
+    matchers = [str(entry.get('matcher') or '*') for entry in hooks.get('PreToolUse') or [] if isinstance(entry,dict)
+                and any('hooks.py guard' in line for _, line in hook_commands({'hooks': {'PreToolUse': [entry]}}))]
+    def hit(tool):
+        for matcher in matchers:
+            try:
+                if matcher == '*' or re.fullmatch(matcher, tool): return True
+            except re.error: pass
+        return False
+    return hit('mcp__lean-ctx__ctx_patch') and hit('mcp__lean-ctx__ctx_shell')
+
 AGY_HOOKS = {'SessionStart': ['hooks.py', 'session-start'], 'PreToolUse': ['hooks.py', 'guard'], 'Stop': ['check.py']}
 
 def antigravity_commands(hooks):
@@ -665,6 +678,11 @@ def audit(root, home=None, tool=None):
                  'ok': any(e == event and all(w in line for w in words) for _, e, line in commands),
                  'seen': seen.get(event)}
                 for event, words in HARNESS_HOOKS.items()]
+    try: mcp = (root/'.mcp.json').read_text(encoding='utf-8', errors='replace')
+    except OSError: mcp = ''
+    if 'lean-ctx' in mcp or any('lean-ctx' in line for _, _, line in commands):
+        presence.append({'check': 'PreToolUse hook covers the lean-ctx tools',
+                         'ok': any(covers_lean_ctx(s) for s in settings.values())})
     presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
                  {'check': 'deny rule for git --no-verify', 'ok': any('--no-verify' in r for r in rules('deny'))},
                  {'check': 'ask rule for tools/harness/**', 'ok': any('tools/harness/**' in r for r in rules('ask'))},

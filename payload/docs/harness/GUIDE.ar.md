@@ -28,7 +28,7 @@
 الأمر الأول معاينة فقط. الثاني ينشئ الملفات ثم يشغّل الـ validator. للتثبيت مباشرة من repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.13.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.13.1 -Apply
 ```
 
 على Linux أو macOS استخدم: `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`
@@ -37,7 +37,7 @@
 
 الـ installer لا يكتب فوق أي ملف. لو وجد ملفاً موجوداً بمحتوى مختلف، لا يثبّت أي شيء ويذكر اسم الملف.
 
-**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.13.0`. سيسألك سؤالين:
+**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.13.1`. سيسألك سؤالين:
 1. الأداة: Claude Code أو Codex أو Antigravity أو أي agent آخر.
 2. المكان: هذا المشروع (الهارنس كاملاً)، أو الأداة نفسها لكل المشاريع (الـ skills المستقلة فقط).
 
@@ -341,6 +341,8 @@ python tools/harness/validate.py --audit
 
 **إعدادات محمية.** يسألك Claude قبل تعديل إعدادات الـ lint والتنسيق (`.eslintrc*` و `eslint.config.*` و `.prettierrc*` و `ruff.toml` و `.flake8` و `mypy.ini`)، و `docs/harness/checks.json`، و `.claude/settings*.json`، و `tools/harness/**`. الحدود: وضع `bypassPermissions` يتخطى قواعد ask، والكتابة عن طريق Bash أو PowerShell تتخطى هذه القواعد وبوابة الحقائق معاً.
 
+**‏lean-ctx.** الـ hooks تفحص أدوات lean-ctx التي تعدّل ملفات أو تشغّل أوامر (`ctx_patch` و`ctx_edit` و`ctx_refactor` و`ctx_shell` و`shell` و`ctx_execute` و`ctx_call`) مثل الأدوات العادية. قواعد الصلاحيات لا تشملها: قواعد `Bash(...)` و`Read(...)` لا تنطبق على أدوات MCP، فاضبط حدودها من lean-ctx نفسه. إعادة التسمية بـ `ctx_refactor` قد تغيّر ملفات لم تُذكر في الأمر. بعد الترقية من 1.13.0 أو أقدم شغّل `/harness-start` لدمج مدخل `PreToolUse` الجديد، والـ audit ينبّهك ما دام ناقصاً.
+
 **إيقاف الـ hooks.** يوجد وضعان: `standard` (الافتراضي، كل شيء يعمل) و `off`. عند منع خاطئ أو حالة طارئة، أضف `"env": {"HARNESS_HOOKS": "off"}` إلى `.claude/settings.local.json`، فتتوقف كل hooks الهارنس بما فيها فحص git. لا تضعه أبداً في `.claude/settings.json` المشترك: سيوقف الحراسة للفريق كله، والـ audit ينبّه عليه.
 
 ### ذاكرة الجلسة
@@ -396,9 +398,9 @@ python tools/harness/validate.py --audit
 ## 11. تحديث الهارنس وإزالته
 - **التحديث.** اعمل commit لشغلك أولاً. بعدها نفّذ نفس أمر npx داخل المشروع، وهو سيكتشف أن الهارنس موجود ويتحول إلى وضع التحديث:
   ```powershell
-  npx github:mgsm20101/harness#v1.13.0
+  npx github:mgsm20101/harness#v1.13.1
   ```
-  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.13.0 -Update -Apply`)
+  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.13.1 -Update -Apply`)
 
   يعرض عليك الخطة أولاً: الملفات الجديدة، والملفات التي سيحدّثها، والملفات التي سيتركها كما هي. بعد ذلك:
   - ملفات الهارنس التي لم تعدّلها تُستبدل، وتُحفظ النسخة القديمة في `.harness-update/<date>/backup/`.

@@ -3,6 +3,7 @@ Antigravity (docs/harness/hooks.antigravity.json, merged into .agents/hooks.json
 
   guard          PreToolUse. Edit/Write/MultiEdit/NotebookEdit: the fact gate (one block per file set).
                  Bash/PowerShell: blocks git hook bypasses and records `hooks.py ack` calls.
+                 The lean-ctx MCP tools that edit files or run commands are checked the same way.
   ack FILE...    Echoes which files the guard accepted for this session (the guard records them).
   session-title  UserPromptSubmit. Sets a custom title for Harness slash commands.
   session-start  SessionStart. Injects the latest handover, open run, failing checks and lessons.
@@ -49,6 +50,10 @@ SHELL_TOOLS = {'Bash', 'PowerShell'}
 # Antigravity tool -> (Claude tool, argument -> Claude argument). Antigravity docs, "Hooks".
 ANTIGRAVITY = {'edit_file': ('Edit', 'Path', 'file_path'), 'write_file': ('Write', 'Path', 'file_path'),
                'run_command': ('Bash', 'CommandLine', 'command')}
+# lean-ctx MCP tools that replace the native edit and shell tools; the matcher in settings.harness.json lists them.
+LEAN_CTX = re.compile(r'mcp__.*lean-ctx__(\w+)')
+LEAN_CTX_SHELL = {'ctx_shell': 'command', 'shell': 'command', 'ctx_execute': 'code'}
+LEAN_CTX_REFACTOR = {'rename', 'move', 'safe_delete', 'inline'}  # its other actions only read
 # Edits that need the user's approval. Claude Code: the ask rules in settings.harness.json (kept equal by a test).
 PROTECTED = ['**/.eslintrc*', '**/eslint.config.*', '**/.prettierrc*', '**/ruff.toml', '**/.flake8', '**/mypy.ini',
              'docs/harness/checks.json', '.claude/settings*.json', '.agents/hooks.json', 'tools/harness/**']
@@ -95,6 +100,38 @@ def from_antigravity(event):
             'session_id': root_conversation or conversation, 'cwd': cwd,
             'agent_id': conversation if root_conversation and root_conversation != conversation else None,
             'source': 'startup'}
+
+
+def from_lean_ctx(event):
+    """A lean-ctx MCP call -> the Claude Code shape; any other event is returned unchanged."""
+    match = LEAN_CTX.fullmatch(str(event.get('tool_name')))
+    if not match:
+        return event
+    name, data = match.group(1), event.get('tool_input')
+    data = data if isinstance(data, dict) else {}
+    if name == 'ctx_call':  # runs another lean-ctx tool by name
+        name, data = data.get('name'), data.get('arguments')
+        if isinstance(data, str):
+            try:
+                data = json.loads(data)
+            except ValueError:
+                data = {}
+        data = data if isinstance(data, dict) else {}
+    if name in LEAN_CTX_SHELL:
+        return {**event, 'tool_name': 'Bash', 'tool_input': {'command': data.get(LEAN_CTX_SHELL[name])}}
+    if name in ('ctx_patch', 'ctx_edit') or name == 'ctx_refactor' and data.get('action') in LEAN_CTX_REFACTOR:
+        ops = data.get('ops') if isinstance(data.get('ops'), list) else []
+        paths = [d.get('path') for d in [data, *ops] if isinstance(d, dict)]
+        return {**event, 'tool_name': 'Write' if data.get('op') == 'create' else 'Edit', 'lean_ctx': True,
+                'tool_input': {'file_paths': [p for p in paths if isinstance(p, str) and p]}}
+    return event
+
+
+def edit_targets(event):
+    """Every path one edit call names; a lean-ctx batch can name several."""
+    data = event.get('tool_input') if isinstance(event.get('tool_input'), dict) else {}
+    paths = data.get('file_paths') or [data.get('notebook_path') or data.get('file_path')]
+    return [p for p in paths if isinstance(p, str) and p]
 
 
 def project_root(event):
@@ -269,34 +306,39 @@ def gate_message(files, new_file, subagent, first):
 
 
 def gate(root, event):
-    tool, data = event.get('tool_name'), event.get('tool_input') or {}
-    target = data.get('notebook_path') if tool == 'NotebookEdit' else data.get('file_path')
-    if not isinstance(target, str) or not target:
-        return 0
-    key = file_key(root, target)
-    if AGY and key and any(glob_match(g, key) for g in PROTECTED):
-        emit({'decision': 'force_ask', 'reason': f'Harness: {key} is a protected config or harness file; '
-              'the user approves this edit.'})
-        return 0
+    if not isinstance(event.get('tool_input') or {}, dict):
+        raise TypeError('tool_input is not an object')  # main() warns and allows
+    keys = list(dict.fromkeys(k for k in (file_key(root, t) for t in edit_targets(event)) if k))
+    # The Edit(...) ask rules do not reach Antigravity or MCP tools, so the hook asks for those.
+    ask = [k for k in keys if any(glob_match(g, k) for g in PROTECTED)] if AGY or event.get('lean_ctx') else []
+    code = fact_gate(root, event, [k for k in keys if k not in ask])
+    if ask and not code:
+        reason = f'Harness: {", ".join(ask)} is a protected config or harness file; the user approves this edit.'
+        emit({'decision': 'force_ask', 'reason': reason} if AGY else {'hookSpecificOutput': {
+            'hookEventName': 'PreToolUse', 'permissionDecision': 'ask', 'permissionDecisionReason': reason}})
+    return code
+
+
+def fact_gate(root, event, keys):
     exempt = exempt_globs(root)
-    if key is None or not is_gated(key, exempt):
-        return 0
+    keys = [k for k in keys if is_gated(k, exempt)]
     sid = str(event.get('session_id') or '_nosession')
-    if key in read_state(root)['sessions'].get(sid, {}).get('keys', []):
+    if set(keys) <= set(read_state(root)['sessions'].get(sid, {}).get('keys', [])):
         return 0  # fast path, no lock
-    others = [k for k in changed_files(root) if k != key and is_gated(k, exempt)]
+    others = [k for k in changed_files(root) if k not in keys and is_gated(k, exempt)]
 
     def decide(state):
         bucket = session_bucket(state, sid)
         known = set(bucket['keys'])
-        if key in known:
+        todo = [k for k in keys if k not in known]
+        if not todo:
             return None
         pending = bucket.get('pending') or []
-        if key in pending:  # the retry: the facts were given for the whole set
+        if set(todo) <= set(pending):  # the retry: the facts were given for the whole set
             bucket['keys'] = sorted(known | set(pending))
             bucket['pending'] = []
             return None
-        files = [key] + [k for k in others if k not in known][:MAX_SET - 1]
+        files = todo + [k for k in others if k not in known][:max(0, MAX_SET - len(todo))]
         bucket['pending'] = files
         bucket['blocks'] = bucket.get('blocks', 0) + 1
         return files, bucket['blocks'] == 1
@@ -305,7 +347,7 @@ def gate(root, event):
     if not result:
         return 0
     files, first = result
-    new_file = tool == 'Write' and not (root / key).exists()
+    new_file = event.get('tool_name') == 'Write' and not (root / files[0]).exists()
     subagent = bool(event.get('agent_id') or event.get('agent_type'))
     return block(gate_message(files, new_file, subagent, first))
 
@@ -850,13 +892,13 @@ def main(argv):
     AGY = is_antigravity(event)
     if AGY:
         event = from_antigravity(event)
+    event = from_lean_ctx(event)
     root = project_root(event)
     if planning:
         if command == 'guard':
-            data = event.get('tool_input')
-            path = (data.get('file_path') or data.get('notebook_path')) if isinstance(data, dict) else None
+            paths = edit_targets(event)
             # In plan mode the agent writes its own plan file outside the project; that stays allowed.
-            outside = isinstance(path, str) and bool(path) and file_key(root, path) is None
+            outside = bool(paths) and all(file_key(root, path) is None for path in paths)
             if event.get('tool_name') in EDIT_TOOLS and not (outside and event.get('permission_mode') == 'plan'):
                 return block('Harness: read-only planning. Return the draft in chat and stop.')
             command_text = (event.get('tool_input') or {}).get('command')

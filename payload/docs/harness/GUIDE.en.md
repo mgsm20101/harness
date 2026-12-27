@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.13.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.13.1 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.13.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.13.1`. It asks:
 1. Which tool: Claude Code, Codex, Antigravity or any other agent.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 
@@ -256,6 +256,8 @@ The gate checks that the facts were given, not that they are true. Read them.
 
 **Protected configs.** Claude asks you before it edits lint and format configs (`.eslintrc*`, `eslint.config.*`, `.prettierrc*`, `ruff.toml`, `.flake8`, `mypy.ini`), `docs/harness/checks.json`, `.claude/settings*.json` and `tools/harness/**`. Limits: `bypassPermissions` mode skips ask rules, and a write through Bash or PowerShell skips both these rules and the fact gate.
 
+**lean-ctx.** The hooks check the lean-ctx MCP tools that edit files or run commands (`ctx_patch`, `ctx_edit`, `ctx_refactor`, `ctx_shell`, `shell`, `ctx_execute`, `ctx_call`) like the native ones. The permission rules do not: `Bash(...)` and `Read(...)` rules never match an MCP tool, so limit those in lean-ctx itself. A rename with `ctx_refactor` can change files the call does not name. After upgrading from 1.13.0 or older, run `/harness-start` to merge the new `PreToolUse` entry; the audit reports it while it is missing.
+
 **Turning the hooks off.** Two profiles: `standard` (the default, everything on) and `off`. For a false block or an emergency, add `"env": {"HARNESS_HOOKS": "off"}` to `.claude/settings.local.json`; every harness hook then does nothing, the git check included. Never put it in the shared `.claude/settings.json`: it would turn the guards off for the whole team, and the audit flags it.
 
 ### Session memory
@@ -309,9 +311,9 @@ For diagnostics only, start a session with `HARNESS_TRACE=1` and run `python too
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v1.13.0
+  npx github:mgsm20101/harness#v1.13.1
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.13.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.13.1 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.harness-update/<date>/backup/`.

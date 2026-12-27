@@ -1,4 +1,11 @@
 # Verification
+1.13.1 (2026-12-27): the guards cover lean-ctx tools. 119 unittest checks pass on Windows (Python 3.12), including:
+- each lean-ctx tool with a git bypass is refused, directly and through `ctx_call`; ordinary commands and reads pass without output.
+- edits: one block, then the retry; memory shared with the native tools; `ack` through `ctx_shell`; a batch of 20 files is one block.
+- protected files ask; plan mode blocks edits in the project; the audit reports a missing matcher.
+
+Not tested: a live Claude Code session with lean-ctx, so that Claude Code runs the hook for these names was not observed. The argument names come from lean-ctx's tool schemas and error messages; `path` for `ctx_refactor` is assumed. The open items of 1.13.0 below still apply.
+
 1.13.0 (2026-12-27): strict checks, evidence, risk workflow, rollback, lessons. 114 unittest checks pass on Windows (Python 3.12), including:
 - strict checks: empty or stop-only configuration, zero tests, an approved exception; the staged copy is checked when the working tree differs.
 - closures: lint-only evidence, a changed fingerprint, a missing link and an open blocking finding are refused; a committed closure stays valid after later edits.

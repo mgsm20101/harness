@@ -1,6 +1,18 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.13.1] - 2026-12-27
+Class: small. The guards also cover lean-ctx tools.
+### Fixed
+- Claude Code: the fact gate and the git-bypass block did not run for the lean-ctx MCP tools, so `ctx_shell` could run `git commit --no-verify` and `ctx_patch` could edit code without the facts. They now cover `ctx_patch`, `ctx_edit`, `ctx_refactor` (changing actions), `ctx_shell`, `shell`, `ctx_execute` and calls through `ctx_call`. A batch over several files is one block.
+- An edit of a protected config or harness file through lean-ctx asks you first, and plan mode blocks lean-ctx edits in the project.
+### Changed
+- `validate.py --audit` reports a miss when lean-ctx is in use and the guard hook does not cover it.
+### Upgrade
+- `settings.harness.json` has a third `PreToolUse` entry. The installer does not write `.claude/settings.json`: run `/harness-start` again to merge it.
+### Known limits
+- The permission rules in the template name native tools (`Bash(...)`, `Read(...)`), so they do not limit `ctx_shell` or `ctx_read`. lean-ctx in other agents and other MCP servers is not covered.
+
 ## [1.13.0] - 2026-12-27
 Class: feature. Checks and evidence that cannot pass by accident, risk-based workflow, session names, upgrade rollback, measured lessons.
 ### Added

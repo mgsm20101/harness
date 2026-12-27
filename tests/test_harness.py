@@ -867,7 +867,8 @@ class Integration(unittest.TestCase):
         hook=settings['hooks']['Stop'][0]['hooks'][0]
         self.assertEqual('command',hook['type']); self.assertIn('--hook',hook['args'])
         hooks=settings['hooks']
-        self.assertEqual(['Edit|Write|MultiEdit|NotebookEdit','Bash|PowerShell'],[e['matcher'] for e in hooks['PreToolUse']])
+        self.assertEqual(['Edit|Write|MultiEdit|NotebookEdit','Bash|PowerShell'],[e['matcher'] for e in hooks['PreToolUse']][:2])
+        self.assertEqual(3,len(hooks['PreToolUse']))
         for event,word,timeout in (('PreToolUse','guard',10),('SessionStart','session-start',15),('PreCompact','precompact',15)):
             for entry in hooks[event]:
                 h=entry['hooks'][0]; self.assertEqual(word,h['args'][1]); self.assertEqual(timeout,h['timeout'])
@@ -978,6 +979,64 @@ class HookTests(unittest.TestCase):
         subprocess.run(['git','init','-q',str(where or self.root)],check=True)
     def err(self,result): return result.stderr.decode('utf-8')
 
+    def lean(self,tool,data,sid='s1',**extra):
+        return self.run_hook('guard',{'session_id':sid,'tool_name':f'mcp__lean-ctx__{tool}','tool_input':data,**extra})
+    def test_lean_ctx_shell_tools_are_guarded(self):
+        bad='git commit --no-verify -m x'
+        for tool,data in (('ctx_shell',{'command':bad}),('shell',{'command':bad}),
+                          ('ctx_execute',{'language':'shell','code':'cd src\n'+bad}),
+                          ('ctx_call',{'name':'ctx_shell','arguments':{'command':bad}}),
+                          ('ctx_call',{'name':'ctx_shell','arguments':json.dumps({'command':bad})})):
+            self.assertEqual(2,self.lean(tool,data).returncode,(tool,data))
+        for tool,data in (('ctx_shell',{'command':'git commit -m x'}),('ctx_shell',{}),('ctx_shell',{'background_action':'status'}),
+                          ('ctx_call',{'name':'ctx_tree'}),('ctx_call',{'name':'ctx_shell','arguments':'{'}),('ctx_read',{'path':'src/a.py'})):
+            r=self.lean(tool,data); self.assertEqual((0,b''),(r.returncode,r.stderr),(tool,data))
+        self.assertEqual(2,self.run_hook('guard',{'tool_name':'mcp__plugin_x_lean-ctx__ctx_shell','tool_input':{'command':bad}}).returncode)
+    def test_lean_ctx_edits_are_gated(self):
+        for tool,data in (('ctx_patch',{'path':'src/a.py','op':'set_line'}),('ctx_edit',{'path':str(self.root/'src/a.py')}),
+                          ('ctx_refactor',{'action':'rename','path':'src/a.py'}),
+                          ('ctx_call',{'name':'ctx_patch','arguments':{'path':'src/a.py'}})):
+            sid=tool+str(len(data)); first=self.lean(tool,data,sid)
+            self.assertEqual(2,first.returncode,tool); self.assertIn('src/a.py',self.err(first))
+            self.assertEqual(0,self.lean(tool,data,sid).returncode,tool)
+            self.assertEqual(0,self.edit('src/a.py',sid).returncode)  # one memory for both tool families
+        self.assertEqual(0,self.lean('ctx_refactor',{'action':'references','path':'src/z.py'}).returncode)
+        self.assertEqual(0,self.lean('ctx_patch',{'path':'README.md'}).returncode)
+        # An ack sent through ctx_shell counts for ctx_patch.
+        self.assertEqual(0,self.lean('ctx_shell',{'command':'python tools/harness/hooks.py ack src/k.py'},'ack').returncode)
+        self.assertEqual(0,self.lean('ctx_patch',{'path':'src/k.py'},'ack').returncode)
+    def test_lean_ctx_batch_is_one_block(self):
+        names=[f'src/f{i:02}.py' for i in range(20)]
+        batch={'ops':[{'op':'set_line','path':n} for n in names]}
+        first=self.lean('ctx_patch',batch); message=self.err(first)
+        self.assertEqual(2,first.returncode)
+        for name in names: self.assertIn(name,message)
+        self.assertEqual(0,self.lean('ctx_patch',batch).returncode)
+        self.assertEqual(2,self.lean('ctx_patch',{'ops':[{'path':names[0]},{'path':'src/new.py'}]}).returncode)
+    def test_lean_ctx_protected_files_and_planning(self):
+        r=self.lean('ctx_patch',{'path':'docs/harness/checks.json'}); out=json.loads(r.stdout)['hookSpecificOutput']
+        self.assertEqual((0,'ask','PreToolUse'),(r.returncode,out['permissionDecision'],out['hookEventName']))
+        mixed={'ops':[{'path':'tools/harness/hooks.py'},{'path':'src/a.py'}]}
+        blocked=self.lean('ctx_patch',mixed)
+        self.assertEqual((2,b''),(blocked.returncode,blocked.stdout))
+        self.assertIn('"ask"',self.lean('ctx_patch',mixed).stdout.decode())
+        self.assertEqual(b'',self.edit('docs/harness/checks.json').stdout)  # native tools keep the ask rules
+        plan={'permission_mode':'plan'}; outside=str(self.root.parent/'plan.md')
+        self.assertEqual(2,self.lean('ctx_patch',{'path':'README.md'},**plan).returncode)
+        self.assertEqual(0,self.lean('ctx_patch',{'path':outside},**plan).returncode)
+        self.assertEqual(2,self.lean('ctx_patch',{'ops':[{'path':outside},{'path':'README.md'}]},**plan).returncode)
+    def test_lean_ctx_matcher_and_audit(self):
+        harness=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        matcher=harness['hooks']['PreToolUse'][2]['matcher']
+        for tool in ('ctx_patch','ctx_edit','ctx_refactor','ctx_shell','shell','ctx_execute','ctx_call'):
+            self.assertRegex(f'mcp__lean-ctx__{tool}',f'^{matcher}$')
+        self.assertNotRegex('mcp__lean-ctx__ctx_read',f'^{matcher}$')
+        self.settings('settings.json',harness)
+        self.assertNotIn('lean-ctx tools',self.audit().stdout)  # not used here, so not mentioned
+        self.write('.mcp.json','{"mcpServers":{"lean-ctx":{}}}')
+        self.assertIn('OK   PreToolUse hook covers the lean-ctx tools',self.audit().stdout)
+        harness['hooks']['PreToolUse'].pop(); self.settings('settings.json',harness)
+        self.assertIn('MISS PreToolUse hook covers the lean-ctx tools',self.audit().stdout)
     def test_gate_blocks_once_per_file_set(self):
         self.git_init()
         for name in ('src/a.py','src/b.py','src/c.py'): self.write(name)

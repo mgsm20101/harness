@@ -62,6 +62,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*lean-ctx__(ctx_patch|ctx_edit|ctx_refactor|ctx_shell|shell|ctx_execute|ctx_call)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/hooks.py", "guard"],
+            "timeout": 10
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
