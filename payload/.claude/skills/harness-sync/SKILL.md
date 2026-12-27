@@ -5,6 +5,8 @@ description: "Use when project files changed, were added, moved or deleted outsi
 
 # harness-sync
 
+For planning or inspection only, use **draft-only** mode. This overrides every later write instruction, including nested skills. Report candidate changes only. Do not move, relink or register anything.
+
 Read `docs/harness/POLICY.md` and the project's own instructions first. The scan is read-only; every change this skill makes is to harness records, except approved moves under "Relocate, then remove".
 
 ## 1. Detect
@@ -12,10 +14,11 @@ Read `docs/harness/POLICY.md` and the project's own instructions first. The scan
 2. Run `python tools/harness/scan.py --root . --since <baseline>` (add `--docs` for other document folders the project map lists). Without git the scan still reports missing and unregistered files; record "no git: modified files not detected".
 
 ## 2. Classify and update records
+The scan is the dry run. Recheck the path and proof before changing a record. Only a reported confirmed_move can be relinked without asking. Do not treat candidate names as proof.
 | Finding | Action |
 |---|---|
-| MISSING with one candidate, or a git rename `R` | The file was moved outside the harness. Update the record's `path` and `updated`, and fix links to the old path. Metadata only: no approval needed. |
-| MISSING with several or no candidates | Do not guess and do not delete the record. Ask the user which file it is, or whether it was removed on purpose; a removed document becomes `lifecycle: archived` with the reason in the sync record. Evidence, closures, accepted ADRs and sessions stay registered as history. |
+| MISSING with `confirmed_move` backed by a Git rename or unique content match | The file was moved outside the harness. Update the record's `path` and `updated`, and fix links to the old path. Metadata only: no approval needed. |
+| MISSING without `confirmed_move`, including one same-name candidate | Do not guess and do not delete the record. Ask the user which file it is, or whether it was removed on purpose; a removed document becomes `lifecycle: archived` with the reason in the sync record. Evidence, closures, accepted ADRs and sessions stay registered as history. |
 | UNREGISTERED in its correct place | If it is a spec, plan, task list, ADR, test record or other governed document, register it with the next free ID (check the registry first) and link it. Otherwise list it as "not governed". |
 | UNREGISTERED in the wrong place | Propose relocation (section 3). Register it at its final path only. |
 | CHANGED registered file (`M`) | Reread it; update `updated`, status and links if the content changed them. A changed requirement or spec invalidates dependent plan and coverage (WORKFLOW.md). |

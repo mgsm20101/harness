@@ -1,4 +1,17 @@
 # Verification
+1.13.0 (2026-12-27): strict checks, evidence, risk workflow, rollback, lessons. 114 unittest checks pass on Windows (Python 3.12), including:
+- strict checks: empty or stop-only configuration, zero tests, an approved exception; the staged copy is checked when the working tree differs.
+- closures: lint-only evidence, a changed fingerprint, a missing link and an open blocking finding are refused; a committed closure stays valid after later edits.
+- read-only planning: no files written; edits in the project blocked while the plan file outside it is allowed.
+- upgrade twice, then rollback, for the four tools; a file changed after the upgrade stops the rollback.
+- lessons: a repeated source is counted once, 7, 9 and 11 column tables accepted, a mixed table refused.
+- on an installed copy: a repeated lesson updates one row and touches no other project; resume after compaction shows the changed sources, the new decision and only the evidence that matches the current content.
+- f-strings stay valid for Python 3.10 and 3.11 (checked by tokens; those versions were not run).
+
+Live runs during development, before the last fixes: Claude Code 2.1.319 in print mode (planning, fact gate, stop, session titles, resume), Codex CLI reading the instructions, Antigravity CLI 1.6.4 (L1 to L3 and L5 to L7; L4 partly), part of the tests on Ubuntu.
+
+Not tested: the interactive Claude Code window (permission prompts, titles, plan mode); the Antigravity IDE page (L8); harness-ci.yml on GitHub; Claude Code on Linux; Cursor and Copilot. In a small comparison (3 runs each) planning took a median of 20.1 s against 13.3 s in 1.12.1. Slower hook start was one cause and is fixed; the comparison was not repeated.
+
 1.12.1 (2026-12-26): Stop hook fixes. 76 unittest checks pass, including:
 - Stop hook in a real git repository: skipped when nothing changed; run again after a change to an untracked file (with an Arabic name), after a commit, and for staged files before the first commit.
 - `HARNESS_HOOKS=off` stops `check.py --hook` but not `check.py --on stop`.

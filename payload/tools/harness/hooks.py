@@ -4,12 +4,13 @@ Antigravity (docs/harness/hooks.antigravity.json, merged into .agents/hooks.json
   guard          PreToolUse. Edit/Write/MultiEdit/NotebookEdit: the fact gate (one block per file set).
                  Bash/PowerShell: blocks git hook bypasses and records `hooks.py ack` calls.
   ack FILE...    Echoes which files the guard accepted for this session (the guard records them).
+  session-title  UserPromptSubmit. Sets a custom title for Harness slash commands.
   session-start  SessionStart. Injects the latest handover, open run, failing checks and lessons.
   precompact     PreCompact. Writes .harness/checkpoint.json.
   probe          Any event of any agent. Records the field names and types of the input (no values except the
                  event and tool names) in .harness/probe.jsonl, to learn the format of an agent not supported yet.
 
-Every hook records when it last ran in .harness/hooks-seen.json; `validate.py --audit` shows it.
+With HARNESS_TRACE=1 each hook records when it last ran in .harness/hooks-seen.json; `validate.py --audit` shows it.
 
 HARNESS_HOOKS=off turns every hook off. To turn off only the fact gate, set
 "guard": {"exempt": ["**"]} in docs/harness/checks.json.
@@ -24,6 +25,7 @@ import re
 import shlex
 import sys
 import time
+# hashlib, subprocess, tempfile and unicodedata are imported where they are used: a hook runs on every tool call.
 
 GATED = set('.py .js .jsx .ts .tsx .mjs .cjs .cs .java .kt .go .rs .rb .php .swift .c .h .cpp .hpp .sql .sh .ps1 '
             '.vue .svelte .dart .scala .ipynb'.split())
@@ -257,7 +259,8 @@ def gate_message(files, new_file, subagent, first):
     lines = [f'Harness fact gate: before editing {"this file" if len(files) == 1 else f"these {len(files)} files"}, '
              'reply with 4 short lines covering all of them:',
              f'1. {one};', f'2. {two};', '3. the data format, if any (synthetic values only);',
-             f'4. {source}, quoted.', 'Then retry the edit. Files:']
+             f'4. {source}, quoted.', 'If instructed to stop on denial or limited to one attempt, report this denial and stop. '
+             'Do not retry, acknowledge or delegate in that case. Otherwise retry only within scope. Files:']
     lines += [f'- {f}' for f in files]
     if first:
         lines.append('For files you will touch that are not changed yet: give their facts too, then run '
@@ -470,15 +473,32 @@ def section(text, heading, limit=300):
     return body[:limit]
 
 
-def latest_session(root):
+def select_session(root, event):
     registry = read_json(root / 'docs/harness/registry.json', {})
     records = registry.get('artifacts') if isinstance(registry, dict) else None
     sessions = [a for a in records or [] if isinstance(a, dict) and a.get('kind') == 'session'
                 and a.get('lifecycle', 'current') == 'current' and isinstance(a.get('path'), str)]
+    scoped = [record for record in sessions if record.get('workspace')]
+    if scoped:
+        import subprocess
+        try:
+            branch = subprocess.check_output(['git','branch','--show-current'], cwd=root, text=True,
+                                             stderr=subprocess.DEVNULL, timeout=5).strip()
+        except (OSError, subprocess.SubprocessError):
+            branch = ''
+        candidates = [record for record in scoped
+                      if isinstance(record['workspace'], str) and Path(record['workspace']).resolve() == root
+                      and (not record.get('branch') or record['branch'] == branch)]
+        exact = [record for record in candidates
+                 if event.get('session_id') and record.get('session_id') == event['session_id']]
+        choices = exact or candidates
+        if len(choices) == 1:
+            return choices[0], [], True
+        return None, sorted({str(record.get('task') or record.get('id')) for record in choices}), True
     if not sessions:
-        return None
+        return None, [], False
     number = lambda a: int(re.sub(r'\D', '', str(a.get('id'))) or 0)
-    return max(sessions, key=lambda a: (str(a.get('updated', '')), number(a)))
+    return max(sessions, key=lambda a: (str(a.get('updated', '')), number(a))), [], False
 
 
 def lesson_rows(root):
@@ -494,12 +514,12 @@ def lesson_rows(root):
     return [dict(zip(header, split(r))) for r in rows[2:]]
 
 
-def lessons_context(root):
+def lessons_context(root, paths=()):
     rows = lesson_rows(root)
     if not rows:
         return ''
     rules = [r for r in rows if r.get('Status', 'rule') == 'rule']
-    changed = changed_files(root, timeout=5)
+    changed = set(paths) | set(changed_files(root, timeout=5))
     matched, free_text = [], 0
     for r in rules:
         scope = r.get('Scope', '').strip().strip('`')
@@ -519,35 +539,139 @@ def lessons_context(root):
     return text
 
 
+def local_context_file(root, value):
+    if not isinstance(value, str) or not value or Path(value).is_absolute():
+        return None
+    path = (root/value).resolve()
+    return path if path.is_relative_to(root) and path.is_file() else None
+
+
+def scoped_sources(root, handover):
+    sources = {'docs/harness/PROJECT-MAP.md','docs/harness/POLICY.md','docs/harness/LESSONS.md'}
+    if not handover:
+        return sorted(sources), [], [], []
+    sources.add(handover['path'])
+    reg = read_json(root/'docs/harness/registry.json',{})
+    records = reg.get('artifacts',[]) if isinstance(reg,dict) else []
+    index = {a['id']:a for a in records or [] if isinstance(a,dict) and isinstance(a.get('id'),str)}
+    task_id = handover.get('task')
+    task = index.get(task_id,{}) if isinstance(task_id,str) else {}
+    def links(record):
+        values = record.get('links')
+        return [index[v] for v in values if isinstance(v,str) and v in index] if isinstance(values,list) else []
+    linked = links(handover) + links(task)
+    decisions = {a['id']:a for a in linked if a.get('kind')=='adr' and a.get('status')=='accepted'
+                 and local_context_file(root,a.get('path'))}
+    sources.update(a['path'] for a in decisions.values())
+    candidates = [a for a in links(task) if a.get('kind')=='evidence' and a.get('result')=='pass'
+                  and isinstance(a.get('links'),list) and task_id in a['links']
+                  and isinstance(a.get('revision'),str) and a['revision'].startswith('sha256:')
+                  and local_context_file(root,a.get('path'))]
+    paths = task.get('affected_paths',[])
+    return sorted(sources), list(decisions.values()), candidates, (
+        [p for p in paths if isinstance(p,str)] if isinstance(paths,list) else [])
+
+
+def source_fingerprints(root, sources):
+    import hashlib
+    fingerprints = {}
+    for name in sources:
+        path = local_context_file(root,name)
+        try:
+            fingerprints[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path else None
+        except OSError:
+            fingerprints[name] = None
+    return fingerprints
+
+
+def current_evidence(root, candidates):
+    if not candidates:
+        return None
+    import subprocess
+    try:
+        current = subprocess.check_output([sys.executable,'-B',str(Path(__file__).with_name('validate.py')),
+                                           '--root',str(root),'--snapshot'],cwd=root,
+                                          stderr=subprocess.DEVNULL,timeout=6,text=True).strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    valid = [a for a in candidates if a['revision']==current]
+    return max(valid,key=lambda a:(str(a.get('updated','')),a['id']),default=None)
+
+
+def checkpoint_path(root, event, focused):
+    session_id = event.get('session_id')
+    if focused and isinstance(session_id,str) and session_id:
+        import hashlib
+        key = hashlib.sha256(session_id.encode('utf-8')).hexdigest()
+        return root/'.harness/checkpoints'/f'{key}.json'
+    return root/CHECKPOINT
+
+
 def session_start(root, event):
     parts = []
-    latest = latest_session(root)
+    latest, choices, scoped = select_session(root, event)
+    focused = os.environ.get('HARNESS_FOCUSED_CONTEXT') == '1'
+    sources, decisions, candidates, paths = scoped_sources(root, latest) if focused else ([], [], [], [])
+    # Explicitly selected scoped handovers use the recorded file without loading a transcript.
     if latest:
         try:
-            body = (root / latest['path']).read_text(encoding='utf-8')
+            path = (root / latest['path']).resolve()
+            body = path.read_text(encoding='utf-8') if path.is_relative_to(root) else ''
         except OSError:
             body = ''
         parts.append(f'Latest session {latest.get("id")} ({latest["path"]}). Next exact action: '
                      f'{section(body, "Next exact action") or "(not recorded)"}')
+    elif choices:
+        parts.append('Multiple tasks match this workspace. Ask which to resume: ' + ', '.join(choices[:10]))
+    elif scoped:
+        parts.append('No handover matches this workspace and branch. Ask which task to resume.')
     else:
         parts.append('Harness: no session record yet. Run /harness-status to see where the project stands.')
     runs = sorted((root / 'docs/harness/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
-    if runs:
+    if runs and not scoped:
         resume = section(runs[0].read_text(encoding='utf-8', errors='replace'), 'Resume')
-        if resume and 'complete' not in resume.lower()[:40]:
+        if resume and not re.match(r'^(?:workflow\s+)?complete(?:d)?(?:\b|$)', resume, re.I):
             parts.append(f'Open workflow run {runs[0].parent.name}: {resume}')
     checks = read_json(root / '.harness/check-state.json', {})
-    if isinstance(checks, dict) and checks.get('failures'):
-        parts.append(f'Project checks failed in the last turn ({checks["failures"]} attempt(s)). '
+    if isinstance(checks, dict) and (checks.get('last_failed') or checks.get('failures')):
+        attempts = checks.get('failures', 0)
+        detail = f' ({attempts} attempt(s))' if attempts else ''
+        parts.append(f'Project checks failed in the last run{detail}. '
                      'Run `python tools/harness/check.py` first.')
-    lessons = lessons_context(root)
+    point = {}
+    if event.get('source') == 'compact' or (focused and event.get('source') == 'resume'):
+        stored = read_json(checkpoint_path(root,event,focused),{})
+        if isinstance(stored,dict) and stored.get('session_id') == event.get('session_id'):
+            point = stored
+            if focused and isinstance(point.get('sources'),dict):
+                fingerprints = source_fingerprints(root,set(sources)|set(point['sources']))
+                changed = [name for name, digest in sorted(fingerprints.items()) if point['sources'].get(name)!=digest]
+                if changed:
+                    parts.append('Sources changed since compaction: '+', '.join(changed[:6])
+                                 +'. Read changed sources before acting.')
+    if focused and latest and latest.get('task'):
+        parts.append(f'Task: {latest["task"]}')
+        constraints = section(body,'Constraints',limit=160)
+        if constraints:
+            parts.append('Constraints: '+constraints)
+        for decision in decisions[:2]:
+            path = local_context_file(root,decision['path'])
+            try:
+                summary = section(path.read_text(encoding='utf-8',errors='replace'),'Decision',limit=160) if path else ''
+            except OSError:
+                summary = ''
+            parts.append(f'Decision {decision["id"]}: {summary or decision["path"]}')
+        evidence = current_evidence(root,candidates)
+        if evidence:
+            parts.append(f'Current passing evidence: {evidence["id"]} ({evidence["path"]})')
+        elif candidates:
+            parts.append('Current passing evidence could not be verified. Re-run the scoped check.')
+    lessons = lessons_context(root, paths)
     if lessons:
         parts.append(lessons)
-    if event.get('source') == 'compact':
-        point = read_json(root / CHECKPOINT, {})
-        if isinstance(point, dict) and point.get('session_id') == event.get('session_id'):
-            parts.append(f'Before compaction: branch {point.get("branch")}, changed {", ".join(point.get("changed", [])[:10])}'
-                         + (f', run {point["run"]}' if point.get('run') else ''))
+    if point:
+        parts.append(f'Before compaction: branch {point.get("branch")}, changed {", ".join(point.get("changed", [])[:10])}'
+                     + (f', run {point["run"]}' if point.get('run') else ''))
     text = '\n'.join(parts)
     if len(text) > CONTEXT_CAP:
         text = text[:CONTEXT_CAP - 1] + '…'
@@ -559,15 +683,29 @@ def session_start(root, event):
 
 
 def precompact(root, event):
+    import tempfile
     branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
     runs = sorted((root / 'docs/harness/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
     point = {'session_id': event.get('session_id'), 'time': time.strftime('%Y-%m-%dT%H:%M:%S'),
              'branch': branch.decode('utf-8', 'replace').strip() if branch else None,
              'changed': changed_files(root)[:30], 'run': runs[0].parent.name if runs else None}
+    focused = os.environ.get('HARNESS_FOCUSED_CONTEXT') == '1'
+    if focused:
+        latest, _, _ = select_session(root,event)
+        sources, _, _, _ = scoped_sources(root,latest)
+        point['sources'] = source_fingerprints(root,sources)
     try:
-        path = root / CHECKPOINT
+        path = checkpoint_path(root,event,focused)
+        if not path.resolve().is_relative_to(root):
+            raise OSError('checkpoint would leave the workspace')
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(point, ensure_ascii=False), encoding='utf-8')
+        with tempfile.NamedTemporaryFile(mode='w',dir=path.parent,encoding='utf-8',delete=False) as handle:
+            temporary = Path(handle.name)
+            json.dump(point,handle,ensure_ascii=False)
+        try:
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
     except OSError as exc:
         warn(f'checkpoint not written: {exc}')
     return 0
@@ -577,7 +715,7 @@ def precompact(root, event):
 
 def mark_seen(root, agent, event_name):
     """Record that this hook ran, at most once a minute. Never fails: it is only a diagnostic."""
-    if not (root / 'docs/harness').is_dir():
+    if os.environ.get('HARNESS_TRACE') != '1' or not (root / 'docs/harness').is_dir():
         return
     path, key = root / SEEN, f'{agent} {event_name}'
     try:
@@ -637,6 +775,48 @@ def ack_cli(paths):
     return 1 if rejected else 0
 
 
+TITLE_COMMANDS = {'setup-harness': 'Setup Harness', 'harness-start': 'Project Setup', 'harness-plan': 'Plan'}
+
+
+def title_label(value):
+    if not isinstance(value, str):
+        return ''
+    import unicodedata
+    value = ''.join(ch for ch in value if not unicodedata.category(ch).startswith('C'))
+    value = ' '.join(value.split()).strip(' /')
+    return value[:60] if not any(ch in value for ch in ('=', ':', '@', '/', chr(92))) else ''
+
+
+def session_title(root, event):
+    """Read the Claude prompt event and return a title without persisting project state."""
+    if (event.get('hook_event_name') != 'UserPromptSubmit' or event.get('session_title')
+            or os.environ.get('HARNESS_SESSION_TITLES') == 'off'):
+        return 0
+    prompt = event.get('prompt')
+    match = re.match(r'^\s*/([a-z-]+)(?=\s|$)(?:[ 	]+([A-Z]+-\d{3,})(?=\s|$))?',
+                     prompt if isinstance(prompt, str) else '')
+    if not match or match[1] not in TITLE_COMMANDS:
+        return 0
+    parts = [title_label(root.name) or 'Project', TITLE_COMMANDS[match[1]]]
+    if match[2] and match[1] == 'harness-plan':
+        registry = read_json(root / 'docs/harness/registry.json', {})
+        records = registry.get('artifacts', []) if isinstance(registry, dict) else []
+        if isinstance(records, list):
+            for record in records:
+                if isinstance(record, dict) and record.get('id') == match[2]:
+                    label = title_label(record.get('title'))
+                    parts.append(label or match[2])
+                    break
+    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit',
+                                            'sessionTitle': ' \u2022 '.join(parts)}}))
+    return 0
+
+
+def read_only(event):
+    """SessionStart can precede the first prompt. Use an explicit mode, never guess intent."""
+    return event.get('permission_mode') == 'plan' or os.environ.get('HARNESS_READ_ONLY') == '1'
+
+
 def main(argv):
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -646,7 +826,7 @@ def main(argv):
     command = argv[0] if argv else ''
     if command == 'ack':
         return ack_cli(argv[1:])
-    if command not in ('guard', 'session-start', 'precompact', 'probe'):
+    if command not in ('guard', 'session-start', 'precompact', 'probe', 'session-title'):
         print(__doc__)
         return 0 if command in ('', '-h', '--help') else 1
     if os.environ.get('HARNESS_HOOKS', '').strip().lower() == 'off':
@@ -657,6 +837,12 @@ def main(argv):
         event = {}
     if not isinstance(event, dict):
         event = {}
+    if command == 'session-title':
+        cwd = event.get('cwd')
+        return session_title(Path(cwd).resolve() if isinstance(cwd, str) and cwd else project_root(event), event)
+    planning = read_only(event)
+    if planning and command in ('probe', 'precompact'):
+        return 0
     if command == 'probe':
         workspaces = event.get('workspacePaths') or event.get('workspace_roots') or ['.']
         return probe(project_root({'cwd': event.get('cwd') or workspaces[0]}), event)
@@ -665,7 +851,19 @@ def main(argv):
     if AGY:
         event = from_antigravity(event)
     root = project_root(event)
-    mark_seen(root, 'antigravity' if AGY else 'claude', EVENT_NAMES[command])
+    if planning:
+        if command == 'guard':
+            data = event.get('tool_input')
+            path = (data.get('file_path') or data.get('notebook_path')) if isinstance(data, dict) else None
+            # In plan mode the agent writes its own plan file outside the project; that stays allowed.
+            outside = isinstance(path, str) and bool(path) and file_key(root, path) is None
+            if event.get('tool_name') in EDIT_TOOLS and not (outside and event.get('permission_mode') == 'plan'):
+                return block('Harness: read-only planning. Return the draft in chat and stop.')
+            command_text = (event.get('tool_input') or {}).get('command')
+            if isinstance(command_text, str) and ack_args(command_text):
+                return block('Harness: acknowledgments are disabled during read-only planning.')
+    else:
+        mark_seen(root, 'antigravity' if AGY else 'claude', EVENT_NAMES[command])
     return {'guard': guard, 'session-start': session_start, 'precompact': precompact}[command](root, event)
 
 

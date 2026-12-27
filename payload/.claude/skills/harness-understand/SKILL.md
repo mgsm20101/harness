@@ -5,6 +5,8 @@ description: "Use when first meeting a codebase, before planning work in an unfa
 
 # harness-understand
 
+For planning or inspection only, use **draft-only** mode. This overrides every later write instruction, including nested skills. Return map findings in chat without creating or refreshing PROJECT-MAP.md.
+
 Read `docs/harness/POLICY.md` and the project's own instructions (root and nested CLAUDE.md / AGENTS.md) first. This skill is read-only for the project's code: it only writes the project map and its registry record.
 
 ## Goal
@@ -22,6 +24,8 @@ A reader (human or agent with no chat history) can open `docs/harness/PROJECT-MA
    - external integrations: databases, APIs, queues, auth, environment variables (names only, never values or secrets);
    - existing specs, plans, ADRs and test records with their canonical paths, for registration via harness-start;
    - risks and hotspots: very large files, missing tests, TODO/FIXME clusters, deprecated dependencies — only with evidence.
+Use `python tools/harness/project_profile.py --root .` for read-only proposals. Add repeated `--changed` paths to see affected packages and known dependents. Commands and cwd listed by the profile are candidates; read their definitions and confirm the project policy before running or recording them. Record a custom check for unknown projects. Do not infer tests solely from the technology name.
+
 3. **Verify.** Run at most the project's documented, side-effect-free commands (for example a test or build listing) when the user's request allows execution. Never install packages, migrate databases or call external services.
 4. **Write.** Create or update `docs/harness/PROJECT-MAP.md` from `docs/harness/templates/project-map.md`. Preserve sections a person wrote by hand. Put every unknown in the Unknowns section instead of guessing.
 5. **Checks.** If `docs/harness/checks.json` has no checks, propose entries from the observed test, lint, type-check and build commands, for example `{"name": "test", "command": ["npm", "test"], "on": ["stop", "manual"], "timeout": 600}`. Use the list form, never a shell string with `&&` or pipes. Put slow suites in `manual` only. Show the proposal and write it after the user approves, then run `python tools/harness/check.py` once and report the result.

@@ -5,6 +5,8 @@ It never executes project commands, writes files or prints secret values."""
 from pathlib import Path, PurePosixPath
 from datetime import date
 import argparse
+import hashlib
+import os
 import json
 import re
 import subprocess
@@ -26,7 +28,173 @@ SEVERITIES = {'critical','high','medium','low'}
 CLASSES = {'major','feature','small','chore'}
 SEMVER = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?')
 
-def validate(root):
+REGISTRY = 'docs/harness/registry.json'
+BEHAVIOR_EVIDENCE = {'regression-test', 'unit-test', 'integration-test', 'acceptance-test', 'manual-verification'}
+
+
+def snapshot(root):
+    root = Path(root).resolve()
+    registry = json.loads((root / REGISTRY).read_text(encoding='utf-8'))
+    excluded = {REGISTRY}
+    excluded.update(record['path'] for record in registry['artifacts']
+                    if record.get('kind') in {'evidence', 'closure'} and record.get('path'))
+    try:
+        listing = subprocess.check_output(['git', 'ls-files', '--cached', '--others',
+                                           '--exclude-standard', '-z', '--', '.'], cwd=root,
+                                          stderr=subprocess.DEVNULL)
+        files = {Path(os.fsdecode(name)) for name in listing.split(b'\0') if name}
+    except (OSError, subprocess.CalledProcessError):
+        files = {path.relative_to(root) for path in root.rglob('*') if path.is_file()}
+    digest = hashlib.sha256()
+    for relative in sorted(files, key=lambda p: p.as_posix()):
+        if relative.as_posix() in excluded or any(part in {'.git', '.harness', '__pycache__'} for part in relative.parts):
+            continue
+        path = root / relative
+        if path.is_symlink() or not path.resolve().is_relative_to(root):
+            raise ValueError(f'cannot fingerprint linked path {relative}')
+        if path.is_file():
+            name = relative.as_posix().encode('utf-8')
+            data = path.read_bytes()
+            # Git and working trees can use different line endings for text.
+            if b'\0' not in data:
+                data = data.replace(b'\r\n', b'\n')
+            digest.update(len(name).to_bytes(8, 'big') + name + hashlib.sha256(data).digest())
+    return 'sha256:' + digest.hexdigest()
+
+
+def baseline_registry(root, base):
+    if not re.fullmatch(r'[0-9a-fA-F]{40}|[0-9a-fA-F]{64}', base):
+        raise ValueError('baseline requires a full Git commit ID')
+    prefix = subprocess.check_output(['git','rev-parse','--show-prefix'], cwd=root, text=True).strip()
+    subprocess.run(['git','cat-file','-e',base+'^{commit}'], cwd=root, check=True, capture_output=True)
+    old = subprocess.run(['git','show',f'{base}:{prefix}{REGISTRY}'], cwd=root, capture_output=True)
+    if old.returncode:
+        return {}
+    return {record['id']: record for record in json.loads(old.stdout)['artifacts']}
+
+
+def committed_registry(root):
+    """The registry at HEAD, so a closure that is already committed stays tied to its own revision."""
+    try:
+        head = subprocess.check_output(['git','rev-parse','--verify','HEAD'], cwd=root, text=True,
+                                       stderr=subprocess.DEVNULL).strip()
+        return baseline_registry(root, head)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+        return {}
+
+
+def verified_evidence(record, bug=False):
+    kind = record.get('evidence_type')
+    scope = record.get('scope')
+    if not isinstance(scope, list) or not scope or not all(isinstance(path, str) and path for path in scope):
+        return False
+    if kind == 'manual-verification':
+        return all(isinstance(record.get(k), str) and record[k].strip()
+                   for k in ('reason', 'approved_by', 'source', 'test_id'))
+    return (kind in ({'regression-test'} if bug else BEHAVIOR_EVIDENCE)
+            and isinstance(record.get('command'), list) and bool(record['command'])
+            and all(isinstance(arg, str) and arg for arg in record['command'])
+            and type(record.get('exit_code')) is int and record['exit_code'] == 0
+            and all(isinstance(record.get(k), str) and record[k].strip() for k in ('test_id', 'source')))
+
+
+CHANGE_KINDS = {'documentation', 'behavior', 'maintenance'}
+STRICT_RISKS = {'data-loss', 'authorization', 'public-contract', 'difficult-rollback'}
+WORKFLOWS = ('fast', 'standard', 'strict')
+
+
+def required_workflow(record):
+    factors = record.get('risk_factors', [])
+    kind = record.get('change_kind')
+    if not isinstance(kind, str) or kind not in CHANGE_KINDS:
+        raise ValueError('change_kind must be documentation, behavior or maintenance')
+    if not isinstance(factors, list) or not all(isinstance(item, str) and item in STRICT_RISKS for item in factors):
+        raise ValueError('invalid risk_factors')
+    if factors or record.get('severity') in ('critical', 'high'):
+        return 'strict'
+    return 'fast' if kind == 'documentation' else 'standard'
+
+
+def text_field(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def text_list(value):
+    return isinstance(value, list) and bool(value) and all(text_field(item) for item in value)
+
+
+def approved_exception(value):
+    return isinstance(value, dict) and all(text_field(value.get(key)) for key in ('reason', 'approved_by'))
+
+
+def task_verification_errors(task, index, revision):
+    ident = task['id']
+    errors = []
+    if not any(index[link]['kind'] == 'requirement' and ident in index[link]['links'] for link in task['links']):
+        errors.append(f'{ident}: engineering task needs a linked requirement')
+    if not text_list(task.get('acceptance')) or not text_list(task.get('verification')):
+        errors.append(f'{ident}: engineering task needs acceptance criteria and a verification command')
+    if task.get('change_kind') != 'behavior' or approved_exception(task.get('tdd_exception')):
+        return errors
+    candidates = [index[link] for link in task['links'] if index[link]['kind'] == 'evidence'
+                  and ident in index[link]['links'] and index[link].get('command') == task.get('verification')]
+    reds = [item for item in candidates if item.get('test_phase') == 'red'
+            and item.get('result') == 'fail' and item.get('failure_kind') == 'expected-behavior'
+            and text_field(item.get('observed_failure')) and text_field(item.get('test_id'))
+            and text_field(item.get('source')) and text_list(item.get('scope'))
+            and item.get('evidence_type') in BEHAVIOR_EVIDENCE - {'manual-verification'}
+            and type(item.get('exit_code')) is int and item['exit_code'] != 0
+            and re.fullmatch(r'sha256:[0-9a-f]{64}', item['revision']) and item['revision'] != revision]
+    greens = [item for item in candidates if item.get('test_phase') == 'green'
+              and item.get('result') == 'pass' and item['revision'] == revision
+              and item.get('evidence_type') != 'manual-verification' and verified_evidence(item)]
+    if not {item['test_id'] for item in reds}.intersection(item['test_id'] for item in greens):
+        errors.append(f'{ident}: missing matching red/green behavior evidence')
+    return errors
+
+
+def engineering_review_errors(review, level, task_ids, evidence):
+    errors = []
+    if not isinstance(review, dict):
+        return ['engineering review is missing']
+    if review.get('mode') not in ('self', 'independent', 'human') or not text_field(review.get('reviewer')):
+        errors.append('engineering review needs a reviewer and actual review mode')
+    if level == 'strict' and review.get('mode') == 'self' and not approved_exception(review.get('independence_exception')):
+        errors.append('engineering review needs independent or human review, or approved exception')
+    reviewed = review.get('task_ids', [])
+    if not isinstance(reviewed, list) or not all(isinstance(item, str) for item in reviewed) or not task_ids.issubset(reviewed):
+        errors.append('engineering review does not cover every task')
+    if level != 'fast':
+        integration_id = review.get('integration_evidence')
+        integration = evidence.get(integration_id, {}) if isinstance(integration_id, str) else {}
+        if integration.get('evidence_type') not in ('integration-test','acceptance-test'):
+            errors.append('engineering review needs passing integrated verification')
+    findings = review.get('findings')
+    if not isinstance(findings, list):
+        return [*errors, 'engineering review needs a findings list']
+    ids = set()
+    for finding in findings:
+        if (not isinstance(finding, dict) or not text_field(finding.get('id'))
+                or finding.get('severity') not in ('critical','high','medium','low')):
+            errors.append('engineering review contains an invalid finding')
+            continue
+        ident, status = finding['id'], finding.get('status')
+        if ident in ids:
+            errors.append(f'engineering review repeats finding {ident}')
+        ids.add(ident)
+        if status in ('disputed', 'verified'):
+            proof = finding.get('evidence')
+            resolved = text_field(finding.get('reason')) and isinstance(proof, str) and proof in evidence
+        elif status == 'accepted-risk':
+            resolved = finding['severity'] != 'critical' and approved_exception(finding)
+        else:
+            resolved = status in ('open', 'fix-pending') and finding['severity'] in ('medium','low') and finding.get('blocking') is not True
+        if not resolved:
+            errors.append(f'engineering review finding {ident} is unresolved')
+    return errors
+
+
+def validate(root, strict=False, base=None):
     root = Path(root).resolve()
     errors, warnings = [], []
     def fail(message): errors.append(message)
@@ -76,6 +244,14 @@ def validate(root):
             fail(f'{ident}: links must be string array')
         if 'class' in a and a['class'] not in CLASSES:
             fail(f'{ident}: invalid change class (use major, feature, small or chore)')
+        if kind in ('feature','bug','task') and any(key in a for key in ('change_kind','risk_factors','workflow')):
+            try:
+                minimum = required_workflow(a)
+                selected = a.get('workflow')
+                if selected not in WORKFLOWS or WORKFLOWS.index(selected) < WORKFLOWS.index(minimum):
+                    fail(f'{ident}: risk assessment requires {minimum} workflow')
+            except ValueError as exc:
+                fail(f'{ident}: {exc}')
         if kind == 'release':
             if not isinstance(a.get('version'),str) or not SEMVER.fullmatch(a['version']):
                 fail(f'{ident}: release needs a semantic version')
@@ -99,6 +275,7 @@ def validate(root):
             replacement = a.get('superseded_by')
             if not isinstance(replacement,str) or replacement not in index or replacement == ident:
                 fail(f'{ident}: valid replacement required')
+    if errors: return errors,warnings
     for ident,b in index.items():
         if b['kind'] != 'bug': continue
         if b['status'] == 'duplicate':
@@ -109,6 +286,56 @@ def validate(root):
             regression = [index[x] for x in b['links'] if index[x]['kind'] == 'evidence' and index[x]['result'] == 'pass'
                           and index[x]['revision'] == b['revision'] and ident in index[x]['links']]
             if not regression: fail(f'{ident}: closed bug needs passing evidence at its revision linked both ways')
+    historical = baseline_registry(root, base) if base else {} if strict else committed_registry(root)
+    current_snapshot = None
+
+    def needs_strict(record):
+        if historical.get(record['id']) == record and all(
+            historical.get(link) == index[link] for link in record['links']
+        ):
+            warnings.append(f'{record["id"]}: historical closure retained at its recorded revision')
+            return False
+        routed = record.get('workflow') or any(
+            index[link]['kind'] == 'task' and index[link].get('workflow') for link in record['links'])
+        if strict or base or routed or record['revision'].startswith('sha256:'):
+            return True
+        warnings.append(f'{record["id"]}: legacy closure lacks strict verification')
+        return False
+
+    def check_snapshot(record):
+        nonlocal current_snapshot
+        if current_snapshot is None:
+            current_snapshot = snapshot(root)
+        if record['revision'] != current_snapshot:
+            fail(f'{record["id"]}: revision does not match current content snapshot')
+
+    for ident, bug in index.items():
+        if bug['kind'] != 'bug' or bug['status'] != 'closed' or not needs_strict(bug):
+            continue
+        check_snapshot(bug)
+        if bug.get('decision') != 'accepted':
+            fail(f'{ident}: closed bug requires explicit acceptance')
+        candidates = [index[link] for link in bug['links']]
+        if not any(record['kind'] == 'evidence' and record['result'] == 'pass'
+                   and record['revision'] == bug['revision'] and ident in record['links']
+                   and verified_evidence(record, bug=True) for record in candidates):
+            fail(f'{ident}: closed bug requires verified regression or approved manual evidence')
+        tasks = [item for item in candidates if item['kind'] == 'task']
+        routed = [item['workflow'] for item in (bug, *tasks) if 'workflow' in item]
+        if routed:
+            if any(task['status'] != 'done' for task in tasks):
+                fail(f'{ident}: incomplete bug tasks')
+            for task in tasks:
+                if 'workflow' not in task:
+                    fail(f'{task["id"]}: missing task workflow')
+                else:
+                    errors.extend(task_verification_errors(task,index,bug['revision']))
+            passing = {item['id']:item for item in candidates if item['kind'] == 'evidence'
+                       and item['result'] == 'pass' and item['revision'] == bug['revision']
+                       and ident in item['links'] and verified_evidence(item)}
+            level = max(routed, key=WORKFLOWS.index)
+            errors.extend(f'{ident}: {problem}' for problem in engineering_review_errors(
+                bug.get('review'), level, {task['id'] for task in tasks}, passing))
     versions = {}
     for ident,r in index.items():
         if r['kind'] != 'release': continue
@@ -129,14 +356,37 @@ def validate(root):
         evidence = [a for a in linked if a['kind']=='evidence']
         if not evidence: warnings.append(f'{ident}: no linked evidence')
         if f['status'] != 'closed': continue
+        enforce = needs_strict(f)
+        if enforce:
+            check_snapshot(f)
         if not reqs or not tasks: fail(f'{ident}: closed feature needs requirements and tasks')
         if any(a['status']!='satisfied' for a in reqs): fail(f'{ident}: unsatisfied requirements')
         if any(a['status']!='done' for a in tasks): fail(f'{ident}: incomplete tasks')
         for task in tasks:
+            if 'workflow' in task and enforce:
+                errors.extend(task_verification_errors(task, index, f['revision']))
             if not any(r['id'] in task['links'] and task['id'] in r['links'] for r in reqs):
                 fail(f'{task["id"]}: no bidirectional feature requirement mapping')
-        valid_evidence = {a['id']:a for a in evidence if a['result']=='pass' and a['revision']==f['revision'] and ident in a['links']}
+        valid_evidence = {a['id']:a for a in evidence if a['result']=='pass' and a['revision']==f['revision'] and ident in a['links'] and (not enforce or verified_evidence(a))}
         closures = [a for a in linked if a['kind']=='closure' and a['status']=='accepted' and a['decision']=='accepted' and a['revision']==f['revision'] and ident in a['links']]
+        if enforce:
+            closures = [closure for closure in closures if closure.get('blocking_findings') == []]
+        routed = [item['workflow'] for item in (f, *tasks) if 'workflow' in item]
+        if routed and enforce:
+            for task in tasks:
+                if 'workflow' not in task:
+                    fail(f'{task["id"]}: missing task workflow')
+            level = max(routed, key=WORKFLOWS.index)
+            passing = {eid: item for eid, item in valid_evidence.items() if verified_evidence(item)}
+            reviewed = []
+            for closure in closures:
+                problems = engineering_review_errors(closure.get('review'), level, {task['id'] for task in tasks},
+                                                     {eid: item for eid,item in passing.items() if eid in closure['links']})
+                if not problems:
+                    reviewed.append(closure)
+                else:
+                    errors.extend(f'{ident}: {problem}' for problem in problems)
+            closures = reviewed
         if not closures: fail(f'{ident}: missing accepted closure at current revision')
         for req in reqs:
             if not any(t['id'] in req['links'] and req['id'] in t['links'] for t in tasks):
@@ -151,8 +401,24 @@ def validate(root):
 
 LESSON_COLUMNS = ['ID','Date','What went wrong','Rule','Scope','Enforced by','Source']
 LESSON_COLUMNS_V2 = LESSON_COLUMNS + ['Status','Seen']
+LESSON_COLUMNS_V3 = LESSON_COLUMNS_V2 + ['Last seen','Outcome']
 LESSON_STATUS = {'hint','rule','superseded'}
 ENFORCEMENT = re.compile(r'^(none|check|validator|policy)\b')
+
+def lesson_result_supported(root,outcome,ident):
+    registry = root/'docs/harness/registry.json'
+    if not registry.resolve().is_relative_to(root.resolve()):
+        return False
+    try:
+        document = json.loads(registry.read_text(encoding='utf-8'))
+    except (OSError,ValueError):
+        return False
+    records = document.get('artifacts') if isinstance(document,dict) else None
+    expected = {'effective':'pass','ineffective':'fail'}.get(outcome)
+    return bool(expected and isinstance(records,list) and any(
+        isinstance(record,dict) and record.get('id')==ident and record.get('kind')=='evidence'
+        and record.get('result')==expected for record in records))
+
 
 def check_lessons(root):
     """LESSONS.md: one table, unique L-NNN IDs, every column filled, a known enforcement."""
@@ -163,22 +429,30 @@ def check_lessons(root):
     if not rows: return []
     split = lambda line: [c.strip().replace('\\|','|') for c in re.split(r'(?<!\\)\|', line.strip().strip('|'))]
     columns = split(rows[0])
-    if columns not in (LESSON_COLUMNS, LESSON_COLUMNS_V2):
-        return [f'LESSONS.md: header must be {" | ".join(LESSON_COLUMNS_V2)} (or the older form without Status and Seen)']
+    if columns not in (LESSON_COLUMNS, LESSON_COLUMNS_V2, LESSON_COLUMNS_V3):
+        return [f'LESSONS.md: header must be {" | ".join(LESSON_COLUMNS_V3)} (older forms without the last 2 or 4 columns are accepted)']
     for line in rows[2:]:
         cells = split(line)
         if len(cells) != len(columns) or not all(cells):
-            mixed = len(columns) == len(LESSON_COLUMNS_V2) and len(cells) == len(LESSON_COLUMNS)
+            mixed = len(cells) < len(columns) and len(cells) in (len(LESSON_COLUMNS), len(LESSON_COLUMNS_V2))
             problems.append(f'LESSONS.md: row needs all {len(columns)} columns'
-                            + (' (mixed table: fill Status and Seen in every row)' if mixed else '') + f': {line[:60]}'); continue
+                            + (f' (mixed table: fill {", ".join(columns[len(cells):])} in every row)' if mixed else '') + f': {line[:60]}'); continue
         ident = cells[0]
         if not re.fullmatch(r'L-\d{3,}', ident): problems.append(f'LESSONS.md: bad ID {ident}')
         elif ident in seen: problems.append(f'LESSONS.md: duplicate {ident}')
         seen.add(ident)
         if not ENFORCEMENT.match(cells[5]): problems.append(f'{ident}: Enforced by must start with none, check, validator or policy')
-        if len(cells) == len(LESSON_COLUMNS_V2):
+        if columns in (LESSON_COLUMNS_V2, LESSON_COLUMNS_V3):
             if cells[7] not in LESSON_STATUS: problems.append(f'{ident}: Status must be hint, rule or superseded')
             if not re.fullmatch(r'[1-9]\d*', cells[8]): problems.append(f'{ident}: Seen must be a whole number of at least 1')
+        if columns == LESSON_COLUMNS_V3:
+            if cells[9] != '-':
+                try: date.fromisoformat(cells[9])
+                except ValueError: problems.append(f'{ident}: invalid Last seen date')
+            if cells[10] != 'pending':
+                outcome = re.fullmatch(r'(effective|ineffective) \(EVD-\d{3,}\)',cells[10])
+                if not outcome or not lesson_result_supported(root,*outcome.groups()):
+                    problems.append(f'{ident}: outcome must be pending or cite registered measured evidence')
     return problems
 
 def check_checks(root):
@@ -198,6 +472,10 @@ def check_checks(root):
     for i,c in enumerate(checks):
         if not isinstance(c,dict) or not c.get('name') or not c.get('command'):
             problems.append(f'checks.json: check {i} needs name and command'); continue
+        directory = c.get('cwd', '.')
+        if (not isinstance(directory, str) or not directory or Path(directory).is_absolute() or ':' in directory
+                or not (root/directory).resolve().is_relative_to(root.resolve()) or not (root/directory).is_dir()):
+            problems.append(f'checks.json: {c["name"]}: cwd must be an existing project-relative directory')
         if not set(c.get('on',['stop','manual'])) <= {'stop','manual'}:
             problems.append(f'checks.json: {c["name"]}: on must be stop and/or manual')
     return problems
@@ -321,6 +599,43 @@ def audit_antigravity(root, home):
                                                 for p in presence if not p['ok']]
     return {'tool': 'antigravity', 'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
 
+WORKFLOW_COMMANDS = {
+    'planning': ('harness-plan','writing-plans','plan','brainstorming'),
+    'verification': ('harness-evidence','verification-loop','tdd-workflow'),
+    'setup': ('harness-start','setup-harness'),
+    'learning': ('harness-learn','continuous-learning-v2'),
+}
+
+
+def skill_inventory(root, home):
+    locations = [('project', root/'.claude/skills'), ('user', home/'.claude/skills')]
+    plugin_file = home/'.claude/plugins/installed_plugins.json'
+    try:
+        plugins = json.loads(plugin_file.read_text(encoding='utf8')).get('plugins', {})
+    except (OSError, ValueError, AttributeError):
+        plugins = {}
+    for name, installs in plugins.items() if isinstance(plugins, dict) else ():
+        if not isinstance(installs, list):
+            continue
+        for install in installs:
+            if not isinstance(install, dict) or not isinstance(install.get('installPath'), str):
+                continue
+            if install.get('scope') in ('project','local') and (
+                not install.get('projectPath') or Path(install['projectPath']).resolve() != root
+            ):
+                continue
+            locations.append((f'plugin {name} ({install.get("scope","unknown")})',
+                              Path(install['installPath'])/'skills'))
+    skills = {}
+    for scope, folder in locations:
+        entries = {file.parent.name for file in folder.glob('*/SKILL.md')}
+        entries.update(file.stem for file in (folder.parent/'commands').glob('*.md'))
+        for name in sorted(entries):
+            if name.startswith('harness-') or any(name in group for group in WORKFLOW_COMMANDS.values()):
+                skills.setdefault(name, []).append(scope)
+    return skills
+
+
 def audit(root, home=None, tool=None):
     """Read-only: harness presence, config security, other hooks and the top 3 actions. Never prints secret values.
     tool: 'claude', 'antigravity' or 'any'; None detects it from the installed files (claude first)."""
@@ -369,20 +684,48 @@ def audit(root, home=None, tool=None):
                     if 'tools/harness/' not in line})
     actions = [f'Fix {m}' for m in security] + [f'Add the {p["check"]} (/harness-start merges settings.harness.json)'
                                                 for p in presence if not p['ok']]
-    return {'tool': 'claude', 'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
+    skills = skill_inventory(root, home)
+    overlaps = {stage: [name for name in group if name in skills]
+                for stage, group in WORKFLOW_COMMANDS.items()}
+    sources = {}
+    for scope, event, line in commands:
+        if 'tools/harness/' in line:
+            sources.setdefault(event, []).append(scope)
+    title_scopes = [scope for scope, event, line in commands
+                    if event == 'UserPromptSubmit' and 'hooks.py' in line and 'session-title' in line]
+    return {'tool': 'claude', 'presence': presence, 'security': security, 'other_hooks': other,
+            'actions': actions[:3], 'skills': skills,
+            'skill_conflicts': {name: scopes for name, scopes in skills.items() if len(scopes) > 1},
+            'workflow_overlaps': {stage: names for stage, names in overlaps.items() if len(names) > 1},
+            'hook_sources': sources, 'session_title': {'configured': bool(title_scopes),
+                                                      'scopes': title_scopes, 'verified': None}}
 
 def print_audit(report):
     print(f'Harness audit ({report.get("tool", "claude")})')
     for p in report['presence']:
-        note = '' if 'seen' not in p or not p['ok'] else f' - last ran {p["seen"]}' if p['seen'] else ' - configured, but never ran'
+        note = '' if 'seen' not in p or not p['ok'] else f' - last ran {p["seen"]}' if p['seen'] else ' - no recorded run (opt in with HARNESS_TRACE=1)'
         print(('OK   ' if p['ok'] else 'MISS ') + p['check'] + note)
     for m in report['security']: print('SECURITY ' + m)
     for m in report['other_hooks']: print('INFO other hook (not the harness): ' + m)
+    for name, sources in report.get('skills', {}).items():
+        print(f'SKILL {name}: {", ".join(sources)}')
+    for event, sources in report.get('hook_sources', {}).items():
+        print(f'HOOK {event}: {", ".join(sources)}')
+    for name in report.get('skill_conflicts', {}):
+        print(f'CONFLICT {name}: more than one scope supplies this skill')
+    for stage, names in report.get('workflow_overlaps', {}).items():
+        print(f'OVERLAP {stage}: {", ".join(names)}')
+    if 'session_title' in report:
+        naming = report['session_title']
+        print('Session title: ' + ('configured; runtime unknown' if naming['configured'] else 'not configured'))
     if report['actions']: print('Top actions:\n' + '\n'.join(f'{i}. {a}' for i, a in enumerate(report['actions'], 1)))
 
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root',default='.')
+    parser.add_argument('--strict',action='store_true',help='verify new and changed closures against the current snapshot')
+    parser.add_argument('--base',help='full trusted Git baseline commit for historical closures')
+    parser.add_argument('--snapshot',action='store_true',help='print current content fingerprint')
     parser.add_argument('--audit',action='store_true',help='harness setup audit; exit 1 only for a config-security finding')
     parser.add_argument('--home',help='folder whose .claude/settings.json (or .gemini/config/hooks.json) is the user scope (default: your home folder)')
     parser.add_argument('--tool',choices=('claude','antigravity','any'),help='with --audit: which tool to audit (default: detected)')
@@ -399,11 +742,14 @@ if __name__ == '__main__':
         else: print_audit(report)
         sys.exit(1 if report['security'] else 0)
     try:
-        errors,warnings=validate(args.root)
+        if args.snapshot:
+            print(snapshot(args.root))
+            sys.exit(0)
+        errors,warnings=validate(args.root, strict=args.strict, base=args.base)
         for message in warnings: print('WARN:',message)
         for message in errors: print('ERROR:',message)
         print(f'{len(errors)} errors, {len(warnings)} warnings; document checks only')
         sys.exit(1 if errors else 0)
-    except (OSError,ValueError,TypeError) as exc:
+    except (OSError,ValueError,TypeError,KeyError,subprocess.CalledProcessError) as exc:
         print(f'ERROR: malformed or unreadable input: {exc}',file=sys.stderr)
         sys.exit(1)

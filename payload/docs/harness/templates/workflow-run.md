@@ -5,6 +5,9 @@ Request scope: [feature / bug / resume / governance]
 Revision and working-tree state: [observed values]
 Canonical spec / plan / tasks: [existing paths]
 
+## Risk workflow
+[Proposed route, risk factors, task ownership and final review requirements]
+
 ## Stage log
 | Stage | Bundled procedure | State | Inputs | Outputs | Revision/evidence IDs | Blocker or skip reason |
 |---|---|---|---|---|---|---|

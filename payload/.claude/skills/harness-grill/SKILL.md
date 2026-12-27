@@ -61,8 +61,8 @@ Skip a branch only when it truly does not apply, and record why.
 
 ## Finish
 1. Summarize the shared understanding in short sections: outcome, users, scope in/out, key decisions, assumptions, deferred items. Ask the user to confirm it or correct it.
-2. In plan mode nothing is written yet: keep the record in the plan and write it right after the user approves the plan (harness-plan). Otherwise write `docs/harness/runs/<RUN-ID>/grill.md` (or `grill-<round>.md` for critique follow-ups) from `docs/harness/templates/grill.md`. Use one row per question, with IDs `Q-<nn>`. Each answer records its source: the user, a code path, or an assumption.
-3. Register it as `kind: document` linked to the feature. The planner reads it, and requirements cite the `Q-` IDs they come from.
+2. In draft-only or plan mode keep answers with IDs in chat and skip registration. Only with save authorization after planning, or for an explicitly requested standalone record, write `docs/harness/runs/<RUN-ID>/grill.md` (or `grill-<round>.md` for critique follow-ups) from `docs/harness/templates/grill.md`. Use one row per question, with IDs `Q-<nn>`. Each answer records its source: the user, a code path, or an assumption.
+3. Only after saving, register it as `kind: document` linked to the feature. The planner reads it, and requirements cite the `Q-` IDs they come from.
 
 Planning starts only after the user confirms the summary, or explicitly accepts the open items as assumptions.
 

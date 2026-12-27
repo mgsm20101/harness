@@ -14,10 +14,12 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 
 CONFIG = Path('docs/harness/checks.json')
 STATE = Path('.harness/check-state.json')
@@ -59,21 +61,41 @@ def argv(command):
 def run_check(root, check):
     timeout = check.get('timeout', 600)
     try:
-        proc = subprocess.run(argv(check['command']), cwd=root, capture_output=True, text=True,
+        directory = check.get('cwd', '.')
+        if not isinstance(directory, str) or not directory or Path(directory).is_absolute() or ':' in directory:
+            raise ValueError('check cwd must be project-relative')
+        cwd = (root / directory).resolve()
+        if not cwd.is_relative_to(root.resolve()) or not cwd.is_dir():
+            raise ValueError('check cwd is missing or outside the project')
+        proc = subprocess.run(argv(check['command']), cwd=cwd, capture_output=True, text=True,
                               encoding='utf-8', errors='replace', timeout=timeout)
     except subprocess.TimeoutExpired:
-        return {'name': check['name'], 'passed': False, 'exit': None, 'tail': f'timed out after {timeout}s'}
+        return {'name': check['name'], 'passed': False, 'status': 'BLOCKED', 'exit': None, 'tail': f'timed out after {timeout}s'}
     except (OSError, ValueError) as exc:
-        return {'name': check['name'], 'passed': False, 'exit': None, 'tail': str(exc)}
-    output = (proc.stdout + proc.stderr).strip().splitlines()
-    return {'name': check['name'], 'passed': proc.returncode == 0, 'exit': proc.returncode,
+        return {'name': check['name'], 'passed': False, 'status': 'BLOCKED', 'exit': None, 'tail': str(exc)}
+    raw = proc.stdout + '\n' + proc.stderr
+    pattern = check.get('test_count_pattern')
+    if proc.returncode == 0 and pattern is not None:
+        try:
+            counts = [int(m[1]) for m in re.finditer(pattern, raw)]
+        except (TypeError, ValueError, IndexError, re.error):
+            counts = []
+        if not counts or counts[-1] <= 0:
+            return {'name': check['name'], 'passed': False, 'exit': 0,
+                    'status': 'BLOCKED' if not counts else 'FAILED',
+                    'tail': 'A positive test count was not verified'}
+    output = raw.strip().splitlines()
+    return {'name': check['name'], 'passed': proc.returncode == 0, 'status': 'PASSED' if proc.returncode == 0 else 'FAILED',
+            'exit': proc.returncode,
             'tail': '\n'.join(output[-TAIL:])}
 
 
 def summary(results):
+    labels = {'FAILED': 'FAIL', 'PASSED': 'PASS', 'BLOCKED': 'BLOCKED'}
     lines = []
     for r in results:
-        lines.append(f'{"PASS" if r["passed"] else "FAIL"} {r["name"]}' + ('' if r['exit'] is None else f' (exit {r["exit"]})'))
+        label = 'PASS' if r['passed'] else labels.get(r.get('status'), 'FAIL')
+        lines.append(f'{label} {r["name"]}' + ('' if r['exit'] is None else f' (exit {r["exit"]})'))
         if not r['passed'] and r['tail']:
             lines += ['  ' + line for line in r['tail'].splitlines()]
     return '\n'.join(lines)
@@ -122,16 +144,22 @@ def hook(root, root_given=True):
     if not isinstance(event, dict):
         event = {}
     agy = any(k in event for k in ('conversationId', 'hookEventName', 'terminationReason'))
+    execution = 0
     if agy:
-        if event.get('terminationReason') in NOT_DONE:
+        if event.get('terminationReason') in NOT_DONE or event.get('fullyIdle') is False:
             return 0
-        event['stop_hook_active'] = bool(event.get('continuationActive'))
+        number = event.get('executionNum')
+        if type(number) is int and number > 0:
+            execution = number
+        event['stop_hook_active'] = bool(event.get('continuationActive')) or execution > 0
         workspaces = event.get('workspacePaths') or []
         if not root_given and (event.get('cwd') or workspaces):
             root = Path(event.get('cwd') or workspaces[0]).resolve()
     try:
         sys.dont_write_bytecode = True  # leave no __pycache__ in the project
-        from hooks import mark_seen  # same folder
+        from hooks import mark_seen, read_only  # same folder
+        if read_only(event):
+            return 0
         mark_seen(root, 'antigravity' if agy else 'claude', 'Stop')
     except ImportError:
         pass  # hooks.py kept from an older version
@@ -145,20 +173,20 @@ def hook(root, root_given=True):
     if not event.get('stop_hook_active'):
         state['failures'] = 0  # a new turn: the attempt count starts again
     current = fingerprint(root)
-    if current is not None and current == state.get('passed'):
+    if current is not None and current == state.get('passed') and not state.get('last_failed'):
         return 0
     results = [run_check(root, c) for c in checks]
     if all(r['passed'] for r in results):
         write_state(root, {'passed': current, 'failures': 0})
         return 0
-    failures = state.get('failures', 0) + 1
+    failures = max(state.get('failures', 0), execution) + 1
     if failures >= MAX_ATTEMPTS:
-        write_state(root, {'passed': state.get('passed'), 'failures': 0})
+        write_state(root, {'passed': state.get('passed'), 'failures': 0, 'last_failed': True})
         message = (f'Harness checks still fail after {MAX_ATTEMPTS} attempts. '
                    'Stop and report to the user what was tried; suggest /harness-learn.\n' + summary(results))
         print(json.dumps({'decision': 'stop', 'reason': message} if agy else {'systemMessage': message}))
         return 0
-    write_state(root, {'passed': state.get('passed'), 'failures': failures})
+    write_state(root, {'passed': state.get('passed'), 'failures': failures, 'last_failed': True})
     message = f'Harness checks failed (attempt {failures} of {MAX_ATTEMPTS}). Fix the cause, then finish.\n' + summary(results)
     if agy:
         print(json.dumps({'decision': 'continue', 'reason': message}))
@@ -167,14 +195,43 @@ def hook(root, root_given=True):
     return 2
 
 
+def check_index(root, args):
+    def git(*command):
+        return subprocess.run(['git', *command], cwd=root, check=True, capture_output=True).stdout
+
+    try:
+        top = Path(os.fsdecode(git('rev-parse', '--show-toplevel').rstrip(b'\r\n'))).resolve()
+        entries = git('ls-files', '--stage', '-z', ':/').split(b'\0')
+        if any(entry.startswith((b'160000 ', b'120000 ')) for entry in entries):
+            raise ValueError('staged submodules or symlinks need a separately verified checkout')
+        keys = git('rev-parse', '--local-env-vars').decode().splitlines()
+        with tempfile.TemporaryDirectory(prefix='harness-index-') as staging:
+            git('-C', str(top), 'checkout-index', '--all', '--force', '--ignore-skip-worktree-bits',
+                '--prefix='+Path(staging).as_posix()+'/')
+            staged_root = Path(staging) / root.relative_to(top)
+            # Use the running harness, but source the check configuration and cwd from the index.
+            clean_env = {k:v for k,v in os.environ.items() if k not in keys}
+            flags = (['--strict'] if args.strict else []) + (['--json'] if args.json else [])
+            return subprocess.run([sys.executable, str(Path(__file__).resolve()),
+                                   '--root', str(staged_root), '--on', args.on, *flags],
+                                  cwd=staged_root, env=clean_env).returncode
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f'BLOCKED: cannot check Git index: {exc}', file=sys.stderr)
+        return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', default=os.environ.get('CLAUDE_PROJECT_DIR'))
     parser.add_argument('--on', default='manual', choices=('manual', 'stop'))
+    parser.add_argument('--index', action='store_true', help='check an isolated staged snapshot')
+    parser.add_argument('--strict', action='store_true', help='require configured checks')
     parser.add_argument('--json', action='store_true', help='print results as JSON')
     parser.add_argument('--hook', action='store_true', help='Stop hook mode (Claude Code or Antigravity)')
     args = parser.parse_args()
     root = Path(args.root or '.').resolve()
+    if args.index:
+        return check_index(root, args)
     if args.hook:
         try:
             return hook(root, root_given=bool(args.root))
@@ -185,6 +242,20 @@ def main():
         checks = load_checks(root, args.on)
     except (OSError, ValueError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
+        return 1
+    if args.strict and not checks:
+        config = json.loads((root / CONFIG).read_text(encoding='utf-8'))
+        exception = config.get('strict_exception')
+        approved = isinstance(exception, dict) and all(
+            isinstance(exception.get(key), str) and exception[key].strip()
+            for key in ('scope', 'reason', 'approved_by')
+        )
+        if approved:
+            report = {key: exception[key] for key in ('scope', 'reason', 'approved_by')}
+            print(json.dumps({'status': 'SKIPPED', **report}) if args.json else
+                  f'SKIPPED by {report["approved_by"]} ({report["scope"]}): {report["reason"]}')
+            return 0
+        print(json.dumps({'status': 'NOT_CONFIGURED'}) if args.json else 'NOT_CONFIGURED: no selected checks')
         return 1
     results = [run_check(root, c) for c in checks]
     print(json.dumps(results, indent=2) if args.json else (summary(results) or f'No checks for "{args.on}".'))

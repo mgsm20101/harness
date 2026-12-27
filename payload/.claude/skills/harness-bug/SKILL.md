@@ -5,6 +5,8 @@ description: "Use when the user reports or wants to log a bug, defect, error, cr
 
 # harness-bug
 
+For planning or inspection only, use **draft-only** mode. This overrides every later write instruction, including nested skills. Check duplicates and draft the report without allocating a BUG ID, registering or fixing it.
+
 Read `docs/harness/POLICY.md`, `docs/harness/PROJECT-MAP.md` (if present) and the project's own instructions first. Run in the main session; only it can ask the user. Ask in the user's language. Use choices for known answers as described in harness-grill → "Show questions as choices" (`AskUserQuestion` in Claude Code, numbered options elsewhere).
 
 ## 1. Capture
@@ -47,6 +49,8 @@ Search the registry and `docs/harness/bugs/` for records with the same error, ar
 - **Duplicate:** status `duplicate`, with `duplicate_of: BUG-NNN`.
 
 ## 5. Fix now
+
+Before closure follow the strict verification contract in POLICY.md, including typed regression evidence or an approved manual exception, matching snapshot and explicit acceptance.
 1. Set the status to `fixing`.
 2. Run the bug path of harness-workflow with class `small` (escalate to `major` if the fix changes behaviour others rely on): reproduce → root cause → fix plan in plan mode for approval → failing regression test → minimal fix → review → verify.
 3. Record the regression test run as evidence linked to the bug.

@@ -5,6 +5,8 @@ description: "Use when starting or resuming project governance, locating canonic
 
 # harness-start
 
+For planning or inspection only, use **draft-only** mode. This overrides every later write instruction, including nested skills. Report missing setup, map and sync work without installing or merging anything.
+
 From the repository root, read `docs/harness/POLICY.md` before changing governance records. Treat user arguments as task context, not permission to run arbitrary commands.
 
 Read root instructions, POLICY.md, registry.json, `docs/harness/PROJECT-MAP.md` and latest relevant session. If the project map is missing, or older than the current revision with structural changes, run harness-understand first. If files changed since the last sync, run harness-sync before relying on the registry. Inspect only available project files and report unavailable sources as unknown. Inventory existing documentation and skills without changing them. Map canonical paths using INTEGRATION.md. Record current feature, revision, blockers and next action. Create missing records only within the requested scope; preserve existing files. Return a concise baseline with verified facts, unknowns and the next applicable harness skill.
@@ -33,7 +35,7 @@ The hooks run `python`. If the project uses `python3` or `py`, change the comman
 1. Read `.agents/hooks.json` if it exists. Add the three harness entries; keep every other named hook unchanged.
 2. Show the result as a diff, explain each hook in one line, and say how to turn one off: `"enabled": false` on that entry. Write only after the user approves.
 3. Merge `docs/harness/CLAUDE.fragment.md` into `AGENTS.md` (Antigravity always loads it), and suggest adding `.harness/` to `.gitignore`.
-4. Say what differs from Claude Code: there is no PreCompact hook (Antigravity's own `/compact` keeps the working state), and the Claude permission rules do not apply; Antigravity's permission preset and sandbox do. The hooks run from the workspace folder with `python`; if they never fire, put the full path to `tools/harness/hooks.py` in the command.
+4. Say what differs from Claude Code: there is no PreCompact hook (Antigravity's own `/compact` keeps the working state), and the Claude permission rules do not apply; Antigravity's permission preset and sandbox do. Use absolute paths to Python and to the installed hooks.py and check.py in the proposed machine-local merge. Antigravity CLI may start the hook process outside the workspace. Quote paths containing spaces. Verify launch and injected context before reporting hooks as active.
 5. Run `python tools/harness/validate.py --audit` and report what is still missing.
 
 ## Any other agent

@@ -20,18 +20,18 @@ Start from what happened in this session: the failed check, the bug, the review 
   - `policy`: a written rule in POLICY.md or the project's AGENTS.md / CLAUDE.md;
   - `none`: a note only.
 - **Source:** the BUG, task, review or session ID.
-- **Status:** `rule` when it comes from a user correction, a fixed bug or a review finding; `hint` when it is only your own observation. **Seen:** `1`.
+- **Status:** new observations are `hint`. Propose promotion separately. Use a stable project-local source ID and record only the relevant sanitized observation.
 
 ## 2. Duplicates
-Search LESSONS.md for the same rule or scope. If one matches, add the new source to it and add 1 to its `Seen`, instead of a new row. A `hint` that reaches `Seen` 2 becomes a `rule`. If the user contradicts a lesson, set it to `superseded`; never delete it.
+Search LESSONS.md for the same rule and scope. Record a unique source once. Additional distinct sources update Seen and Last seen on the same row. An existing hint is never promoted by counting alone. If the user contradicts a lesson, set it to superseded and preserve its history.
 
 ## 3. Record
-Append a row to the table in `docs/harness/LESSONS.md` with the next `L-NNN` ID and today's date. Keep the table valid: one row per lesson, every column filled, `|` escaped.
+Preview with `python -B tools/harness/learn.py --root . --scope 'src/**' --rule 'Run the contract test' --what 'A contract regression escaped' --source BUG-001`. Use actual values. Apply with `--apply` only when saving is authorized. The preview preserves older tables. Applying an observation can extend the table while preserving older rows and their current status.
 
-If the table still has the older 7-column header (no `Status` and `Seen`), first propose upgrading it: add both columns and fill every existing row with `rule` and `1`, in one change the user approves. A table that mixes both forms fails `validate.py`.
+Only record a measured outcome when the supporting evidence is registered. Use `--outcome effective|ineffective` with `--result-evidence EVD-NNN`. Otherwise leave it pending. Never generalize a lesson outside this project automatically.
 
 ## 4. Promote
-Suggest promotion when a `rule` reaches `Seen` 2, or when its enforcement is `check` or `validator`:
+Consider a proposal when a lesson recurs and the evidence supports a concrete rule or check:
 - `check`: propose the exact entry for `checks.json` and run `python tools/harness/check.py` once to show it works;
 - `policy`: propose the exact line and the file it goes into;
 - `guard`: propose a `guard.exempt` glob in `checks.json` or a permission rule in `.claude/settings.json`.

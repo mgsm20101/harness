@@ -1,6 +1,32 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
 
+## [1.13.0] - 2026-12-27
+Class: feature. Checks and evidence that cannot pass by accident, risk-based workflow, session names, upgrade rollback, measured lessons.
+### Added
+- `check.py --strict`: no configured check is `NOT_CONFIGURED` (exit 1), not a pass; an approved `strict_exception` is reported as `SKIPPED`. Checks accept `cwd` and `test_count_pattern` (zero tests is a failure).
+- `check.py --index`: checks the staged files in an isolated copy. The pre-commit template uses it.
+- `validate.py --strict`, `--base` and `--snapshot`: a closure is tied to a content fingerprint and needs typed evidence. A closed bug needs a regression test or an approved manual verification.
+- Fast, Standard and Strict workflows chosen by risk, separate from the change class; red/green evidence and an integrated review record for work that uses them.
+- `harness-doctor` skill and a wider `validate.py --audit`: hook sources, skills supplied twice, overlaps with Superpowers and ECC.
+- Session titles in Claude Code for `/setup-harness`, `/harness-start` and `/harness-plan`. A name you chose is kept; `HARNESS_SESSION_TITLES=off` turns them off.
+- Handovers matched by workspace, branch and session; several matches are listed, never guessed. Optional focused resume with `HARNESS_FOCUSED_CONTEXT=1`.
+- Installer `--capabilities` and `--rollback`, with a manifest per upgrade; `project_profile.py` suggests check commands and never runs them.
+- `learn.py` records a repeated lesson once, with "Last seen" and "Outcome"; `evals.py --compare` compares two versions under the same conditions.
+### Changed
+- Planning only means no writes: nothing is saved before permission, and with plan mode or `HARNESS_READ_ONLY=1` the hooks write no state and block edits in the project.
+- The harness-ci.yml template uses strict validation and strict checks. **A project with no `manual` check now fails in CI** until it adds one or records an exception. Projects that copied the older template keep it until they copy the new one.
+- The pre-commit template has no ignored folders such as `node_modules` in its copy. Remove `--index` from the hook if a check needs them.
+- Hook timestamps in `.harness/hooks-seen.json` are recorded only with `HARNESS_TRACE=1`.
+- A hint is never promoted to a rule by counting; promotion needs approval. `LESSONS.md` has 2 more columns; older tables stay valid.
+- `scan.py` confirms a move only from a git rename or unique content; a matching name is a suggestion.
+### Fixed
+- A pre-commit check passed when the fix was only in the working tree, not staged.
+- The third Stop failure disappeared from the next session; "Incomplete" in a run record was read as complete; a missing evidence link crashed the validator.
+- Antigravity Stop hook: ignores non-idle events and counts attempts by execution number.
+### Known limits
+- See VERIFICATION.md for what was not tested live. harness-ci.yml has not run on GitHub yet.
+
 ## [1.12.1] - 2026-12-26
 Class: small. Fixes found while drawing the documents as diagrams.
 ### Fixed

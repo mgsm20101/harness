@@ -8,6 +8,8 @@ Git is used read-only when available; without git only the filesystem checks run
 from pathlib import Path, PurePosixPath
 import argparse
 import json
+import hashlib
+import re
 import subprocess
 import sys
 
@@ -32,8 +34,34 @@ def safe_rev(value):
 def files(root, start):
     for p in sorted(start.rglob('*')):
         rel = p.relative_to(root)
-        if p.is_file() and not SKIP_DIRS.intersection(rel.parts):
+        if not p.is_symlink() and p.is_file() and p.resolve().is_relative_to(root) and not SKIP_DIRS.intersection(rel.parts):
             yield PurePosixPath(*rel.parts).as_posix()
+
+
+def git_bytes(root, *args):
+    try:
+        result = subprocess.run(['git','-C',str(root),*args], capture_output=True, timeout=15)
+        return result.stdout if result.returncode == 0 else None
+    except (OSError,subprocess.TimeoutExpired):
+        return None
+
+
+def renamed_paths(root, since):
+    raw = git_bytes(root,'diff','--relative','--name-status','-z','-M',since,'--','.') if safe_rev(since) else None
+    if raw is None:
+        return None
+    fields = iter(raw.decode('utf-8',errors='surrogateescape').rstrip('\0').split('\0') if raw else [])
+    changes = []
+    for status in fields:
+        paths = [next(fields)]
+        if status.startswith(('R','C')):
+            paths.append(next(fields))
+        changes.append((status[0], paths))
+    return changes
+
+
+def content_digest(data):
+    return hashlib.sha256(data.replace(b'\r\n', b'\n')).hexdigest()
 
 
 def scan(root, since=None, doc_dirs=('docs', 'specs')):
@@ -46,14 +74,51 @@ def scan(root, since=None, doc_dirs=('docs', 'specs')):
             by_path.setdefault(a['path'], []).append(a.get('id'))
     report = {'head': None, 'since': since, 'missing': [], 'unregistered': [], 'changed': [], 'stale': []}
 
+    changes = renamed_paths(root,since) if since else []
+    renames = {paths[0]:paths[1] for status, paths in changes or [] if status == 'R'}
+    prefix = git(root,'rev-parse','--show-prefix') or ['']
     all_files = None
+    content_cache = {}
+    records_by_id = {record.get('id'):record for record in records}
     for path, ids in sorted(by_path.items()):
+        registered = PurePosixPath(path)
+        if registered.is_absolute() or '..' in registered.parts or ':' in path or chr(92) in path:
+            continue
         if not (root / path).is_file():
             if all_files is None:
                 all_files = list(files(root, root))
             name = PurePosixPath(path).name
-            report['missing'].append({'ids': ids, 'path': path,
-                                      'candidates': [f for f in all_files if PurePosixPath(f).name == name]})
+            names = [f for f in all_files if PurePosixPath(f).name == name]
+            explicit = renames.get(path)
+            matches = []
+            expected = set()
+            for ident in ids:
+                record = records_by_id[ident]
+                stored = record.get('content_sha256')
+                if isinstance(stored, str) and re.fullmatch(r'[0-9a-f]{64}',stored):
+                    expected.add(stored)
+                revision = since or record.get('revision')
+                if safe_rev(revision):
+                    previous = git_bytes(root,'show',f'{revision}:{prefix[0]}{path}')
+                    if previous is not None:
+                        expected.add(content_digest(previous))
+            if len(expected) == 1:
+                # Compare files of the same type, including candidates with a different basename.
+                for candidate in all_files:
+                    if PurePosixPath(candidate).suffix != registered.suffix:
+                        continue
+                    if candidate not in content_cache:
+                        try:
+                            content_cache[candidate] = content_digest((root/candidate).read_bytes())
+                        except OSError:
+                            content_cache[candidate] = None
+                    if content_cache[candidate] in expected:
+                        matches.append(candidate)
+            confirmed = explicit if explicit in all_files else (matches[0] if len(matches) == 1 else None)
+            report['missing'].append({'ids': ids, 'path': path, 'candidates': sorted(set(names+matches)),
+                                      'confirmed_move': confirmed,
+                                      'move_evidence': 'git-rename' if confirmed == explicit and confirmed
+                                                       else 'unique-content' if confirmed else None})
 
     for d in doc_dirs:
         if (root / d).is_dir():
@@ -66,13 +131,11 @@ def scan(root, since=None, doc_dirs=('docs', 'specs')):
     if head:
         report['head'] = head[0]
         if since:
-            diff = git(root, 'diff', '--name-status', '-M', since) if safe_rev(since) else None
+            diff = changes
             if diff is None:
                 report['changed'].append({'status': 'error', 'path': f'unknown revision {since}', 'ids': []})
             else:
-                for line in diff:
-                    parts = line.split('\t')
-                    status, paths = parts[0][0], parts[1:]
+                for status, paths in diff:
                     ids = sorted({i for p in paths for i in by_path.get(p, [])})
                     report['changed'].append({'status': status, 'path': ' -> '.join(paths), 'ids': ids})
                 for p in git(root, 'ls-files', '--others', '--exclude-standard') or []:
@@ -93,6 +156,9 @@ def render(r):
     lines = [f'HEAD: {r["head"] or "no git"}' + (f'  since: {r["since"]}' if r['since'] else '')]
     lines.append(f'MISSING ({len(r["missing"])}) - registered path not found; candidates suggest a move')
     lines += [f'  {",".join(m["ids"])}  {m["path"]}  -> {", ".join(m["candidates"]) or "no candidate"}' for m in r['missing']]
+    for item in r['missing']:
+        if item.get('confirmed_move'):
+            lines.append(f'    confirmed via {item["move_evidence"]}: {item["confirmed_move"]}')
     lines.append(f'UNREGISTERED ({len(r["unregistered"])}) - documents with no registry record')
     lines += [f'  {p}' for p in r['unregistered']]
     lines.append(f'CHANGED ({len(r["changed"])}) - A added, M modified, D deleted, R renamed, ? untracked')

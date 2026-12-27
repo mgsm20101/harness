@@ -1,12 +1,15 @@
 # Eval run
 Save as `docs/harness/evals/EVAL-YYYYMMDD-NN.md`. One file per scenario run. `tools/harness/evals.py` reads the fields below.
 
-- harness: 1.12.1
+- harness: 1.13.0
 - model: [model name]
 - tool: claude
 - scenario: [exact scenario name from WORKFLOW-EVALS.md]
+- route: draft-only
 - result: pass
 - date: YYYY-MM-DD
+
+Use pass, partial, fail, unavailable or not-run. Optional numeric fields are duration_ms, output_tokens and input_tokens. Compare only groups with the same tool, model, scenario and route. Record fixture and permissions in the narrative.
 
 ## What happened
 [What the agent did, step by step, with the paths and commands it used.]

@@ -7,27 +7,31 @@ description: "Use when iterating a plan to a final version: one agent plans, a s
 
 Read `docs/harness/POLICY.md` and the relevant existing project instructions first. Run this from the main session: it is the orchestrator and delegates each step to a subagent (see harness-workflow). If a subagent is unavailable, perform that step inline by following the same instructions and label it `mode: inline`; an inline critique is a self-review and must be labelled so.
 
+Use one `input_id` per input (answers, spec, plan, tasks, prior issues and revision brief). Pass `content:` for drafts or `path:` for existing files. Resolve IDs each round and preserve question and issue IDs. In draft-only mode only, subagents must set `result_file: none` and `outputs: none`. Return the full result under `content:` even when blocked. In that mode never attempt a file write, including on failure. This overrides all file steps below. The main session presents a human-readable plan without internal result blocks.
+
 ## Loop
 Two different agents do the work: harness-planner writes and revises, harness-critic reviews. The critic never revises the plan and the planner never judges its own plan. This replaces copying a plan between two chat tools by hand.
 
 Round limit by change class (WORKFLOW.md): `major` and `feature` at most **5 rounds**, `small` 1 round, `chore` none. The user may set a lower limit. A higher limit only comes from extra rounds the user asks for at Finish. Round numbers start at 1.
 
-0. **Grill** — before round 1 the main session runs harness-grill with the user until the shared understanding is confirmed; its record path goes into every planner and critic brief.
+Behavior changes are never chores, even when the request is plan-only. Classify the proposed change using WORKFLOW.md. For a clear `chore` skip the interview. At a zero budget return the draft for approval immediately without dispatching a planner or critic. Resolve material ambiguity before approval.
+
+0. **Grill** — before round 1 the main session runs harness-grill with the user until the shared understanding is confirmed; include the confirmed answers in each planner and critic brief.
 1. **Plan** (round 1) — harness-planner writes the canonical spec, plan and tasks following harness-plan. If it returns `questions`, grill the user on them before continuing.
 2. **Critique** — harness-critic reviews the current plan with SWOT and returns:
    - `verdict`;
    - open issues `ISS-<round>-<nn>`, each with a severity and a weakness type (see "Weakness types");
    - a **revision brief**: a ready-to-use instruction for the planner that lists each open critical and high issue with the exact change that closes it and how the critic will check it next round.
 3. **Decide**
+   - round limit reached → go to Finish before dispatching any further critic. For `major` without a clean B verdict report **confirmation pending**, request an explicit extension and never claim confirmation.
    - `converged` (no critical or high issue open) → for `major`, run the **confirmation pass** below once; otherwise go to Finish.
-   - round limit reached → go to Finish.
    - stall (any class): the open critical/high issues point at the same locations with the same types as last round, whatever their IDs → go to Finish and say the loop is stuck and why. Do not repeat a round that changes nothing.
    - otherwise → Revise.
-4. **Revise** — harness-planner receives the revision brief and the critique result file. It updates the plan and states for each issue: addressed (and where), or rejected with a reason. Rejected critical/high issues, and any issue whose fix depends on a business decision, go to the user through harness-grill (critique follow-up depth, record `grill-<round>.md`); do not loop on them silently or let the planner guess.
+4. **Revise** — harness-planner receives the revision brief and critique by ID. It updates the plan and states for each issue: addressed (and where), or rejected with a reason. Rejected critical/high issues, and any issue whose fix depends on a business decision, go to the user through harness-grill (critique follow-up depth, record `grill-<round>.md`); do not loop on them silently or let the planner guess.
 5. Return to step 2 with round + 1. The critic re-checks every earlier issue as well as the new plan.
 
 ## Confirmation pass (`major` only)
-When critic A says converged, start a second harness-critic (critic B) with a fresh brief: the grill record and the current plan, not A's critiques. B reviews once. Its critical or high issues use the prefix `B-` (`B-ISS-<round>-<nn>`) and go back into the loop as a normal revision. Rounds used by B count toward the same limit. B runs again only after A converges again. If B finds no critical or high issue, go to Finish.
+When critic A says converged and budget remains, increment the round number and start a second harness-critic (critic B) with a fresh brief: the grill record and the current plan, not A's critiques. B reviews once. Its critical or high issues use the prefix `B-` (`B-ISS-<round>-<nn>`) and go back into the loop as a normal revision. Rounds used by B count toward the same limit. If B exhausts the budget with blocking findings, go to Finish with confirmation pending. B runs again only after A converges again with budget left. If B finds no critical or high issue, go to Finish.
 
 Tell the user one line per round: `Round n/limit: open critical x, high y, medium z, low w; resolved: IDs`.
 
@@ -51,7 +55,7 @@ Always run this step, whether the loop converged, hit the limit or stalled.
 4. Record the result: accepted issues with type, who accepted and when; extra rounds asked for; final verdict.
 
 ## In plan mode
-When the loop runs in plan mode (harness-plan), nothing is written during the rounds. The planner returns the full spec, plan and tasks under `content:`, and the critic returns its SWOT and issues under `content:`. You keep the current draft and every round's issue table in the plan file. After the user approves the plan through `ExitPlanMode`, write the round records listed below.
+When the loop runs in plan mode (harness-plan), nothing is written during the rounds. The planner returns the full spec, plan and tasks under `content:`, and the critic returns its SWOT and issues under `content:`. You keep the current draft and every round's issue table in chat. Only after approval and save authorization, write the round records listed below.
 
 ## Records
 Each round writes `docs/harness/runs/<RUN-ID>/plan-<round>.md` and `docs/harness/runs/<RUN-ID>/critique-<round>.md` (template: `docs/harness/templates/refinement.md`). The run record keeps one row per round: open issues by severity, resolved IDs, verdict. Accepted risks are recorded with their type, who accepted them and when. Earlier rounds are kept, never overwritten.

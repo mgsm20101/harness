@@ -41,4 +41,6 @@ Do not guess its format. If the agent can run a command on an event:
 2. Read `.harness/probe.jsonl`: one line per event with the field names and types. Values are not saved, except the event and tool names.
 3. Remove the probe, and add an adapter in `hooks.py` from the recorded format and the vendor's documentation of the reply format.
 
-`python tools/harness/validate.py --audit` shows for each configured hook when it last ran. "Configured, but never ran" after a few turns means the agent is not calling it.
+For a read-only session use native plan mode when the hook receives `permission_mode=plan`, or launch with `HARNESS_READ_ONLY=1` for tools without that signal. Unset it before implementation. This skips Stop checks (no success recorded), tracing and checkpoints, blocks hooked edits and acknowledgments, and preserves session context and Git bypass checks. Shell commands are not sandboxed. A text-only request cannot reliably signal hook mode. Without that signal configured Stop commands can still run.
+
+For diagnostics only, start a session with `HARNESS_TRACE=1` and run `python tools/harness/validate.py --audit`. Missing timestamps do not prove a hook never ran.

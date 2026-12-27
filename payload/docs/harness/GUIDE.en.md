@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 1.12 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 1.13 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open with an AI coding agent: Claude Code, Antigravity, Codex, Cursor and others ([AGENTS-COMPAT.md](AGENTS-COMPAT.md) shows what each one gets). This guide says "Claude" for short; read it as your agent. The harness gives it a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.12.1 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.13.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.12.1`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v1.13.0`. It asks:
 1. Which tool: Claude Code, Codex, Antigravity or any other agent.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 
@@ -290,11 +290,13 @@ Install with `--tool any` for Cursor, GitHub Copilot, OpenCode, Windsurf or any 
 
 ### Checks at commit and in CI
 They work with every agent and every person. `/harness-start` installs them after you approve, or copy them yourself:
-- `docs/harness/templates/pre-commit`: runs the `stop` checks before each commit and blocks it if one fails. Git does not share hooks, so each clone needs a copy. `--no-verify` skips it.
+- `docs/harness/templates/pre-commit`: runs the `stop` checks before each commit and blocks it if one fails. Git does not share hooks, so each clone needs a copy. `--no-verify` skips it. It checks the staged files in a temporary copy without ignored folders: if a check needs `node_modules` or similar, remove `--index` from the hook, and it checks your working folder instead.
 - `docs/harness/templates/harness-ci.yml`: the same checks on GitHub. Copy it to `.github/workflows/harness.yml`, add your project's setup, and make it a required check. Without that, a failing run does not stop a merge.
 
 ### Is a hook really running?
-`python tools/harness/validate.py --audit` shows when each hook last ran. "Configured, but never ran" after a few turns means your agent is not calling it: check the command, the Python name and whether the agent asks you to trust project hooks.
+For a read-only session use native plan mode when the hook receives `permission_mode=plan`, or launch with `HARNESS_READ_ONLY=1` for tools without that signal. Unset it before implementation. This skips Stop checks (no success recorded), tracing and checkpoints, blocks hooked edits and acknowledgments, and preserves session context and Git bypass checks. Shell commands are not sandboxed. A text-only request cannot reliably signal hook mode. Without that signal configured Stop commands can still run.
+
+For diagnostics only, start a session with `HARNESS_TRACE=1` and run `python tools/harness/validate.py --audit`. Missing timestamps do not prove a hook never ran.
 
 ## 10. Rules worth knowing
 - **Closed is earned.** A feature is closed only with passing evidence at the exact revision tested and an accepted closure. Closed does not mean deployed.
@@ -307,9 +309,9 @@ They work with every agent and every person. `/harness-start` installs them afte
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v1.12.1
+  npx github:mgsm20101/harness#v1.13.0
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.12.1 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.13.0 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.harness-update/<date>/backup/`.
@@ -337,3 +339,47 @@ They work with every agent and every person. `/harness-start` installs them afte
 | Refinement loop keeps going | It stops after 5 rounds at most, or earlier if a round changes nothing, and explains what is left by type. Accept those types, ask for 1 to 3 extra rounds on the rest, or move them out of scope. |
 | An edit is blocked by the fact gate | Expected once per file set: Claude gives the 4 facts and retries. For many files not changed yet, it gives their facts and runs `python tools/harness/hooks.py ack <file> ...`. Exempt folders through `guard.exempt` in `checks.json`. |
 | A git command is blocked but skips no hooks | The check reads the command text and can be wrong. Rephrase the command, or set `HARNESS_HOOKS=off` in `.claude/settings.local.json` for that step and turn it back on after. |
+
+
+### Claude session names and diagnosis
+
+The project hook template adds a UserPromptSubmit handler for /setup-harness, /harness-start and /harness-plan. Existing custom titles are preserved. The handler uses the project folder plus a fixed phase label. For /harness-plan FEAT-012, a registered title for that ID can provide the topic. Store only a title approved for display in that field. Prompt arguments are never copied into the title. The title stays stable for the session. Use /rename to revise it, or set HARNESS_SESSION_TITLES=off to disable automatic naming alone.
+
+For a first /setup-harness invocation before project hooks exist, optionally launch Claude with --settings pointing at a temporary JSON file whose hooks.UserPromptSubmit entry runs Python with an absolute path to the trusted tools/harness/hooks.py script and the session-title argument. No user settings merge is needed. A minimal settings file is shown below. Replace the sample absolute path with the script location. If the hook is unavailable use /rename.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{
+      "hooks": [{
+        "type": "command",
+        "command": "python",
+        "args": ["C:/path/to/tools/harness/hooks.py", "session-title"],
+        "timeout": 10
+      }]
+    }]
+  }
+}
+```
+
+Use /harness-doctor or `python tools/harness/validate.py --audit --json` to see configured hook sources and overlapping project, user and known plugin skill scopes. Configuration alone leaves runtime status unknown. Claude does not expose every managed setting or plugin activation state to this audit. Manual titles and native session IDs remain Claude data. The Harness resolves scoped handovers using workspace, branch and native session ID, and asks which task to resume if several match.
+
+
+### Compatibility preview and upgrade rollback
+
+Use `python tools/install.py --tool codex --capabilities` from the installer source to inspect the selected adapter. It reports install paths and available templates. Runtime detection remains unverified until you run the agent. For a reader-only agent, use the manual entry in CLAUDE.fragment.md and follow the referenced Markdown and checks inline. If Git or independent review is unavailable, record that limitation.
+
+Preview upgrades with `python tools/install.py --target <project> --tool <agent> --update`. Add `--apply` to apply. Review custom files left in place and proposals in .harness-update/<transaction>/new. Hooks and root instruction merges remain separate. The installer records managed changes and backups for transactions it creates. In Antigravity CLI, the hook process may start outside the workspace. Use absolute Python and script paths when preparing the local hook merge, and confirm narrow command permissions for those paths.
+
+Preview recovery with `python tools/install.py --target <project> --rollback <transaction>`. Add `--apply` to restore upgraded files and remove unchanged files added by that upgrade. Project data and custom files are excluded. A conflict stops preflight if a managed file or its backup changed. Resolve conflicts explicitly. Roll back in reverse upgrade order and keep the transaction directory until verified. Old backups without a manifest need manual review. Do not use a transaction manifest received from an untrusted source.
+
+### Project check discovery
+
+Run `python tools/harness/project_profile.py --root .` to classify the project and propose commands. Pass repeated `--changed relative/path` arguments to report affected packages and known dependents. It reads Node scripts, Makefile targets and simple CI steps, and maps local package dependencies and literal .NET ProjectReference entries. Proposals are unverified and no commands are executed. Custom CI syntax, other dependency graphs and package-manager conventions may need manual interpretation. For nested packages, set the check's cwd to an existing path relative to the project root.
+
+
+### Focused resume and quality measurements
+
+Set HARNESS_FOCUSED_CONTEXT=1 for a session to use the optional focused resume summary. It reads the active scoped handover, linked accepted decisions, task paths and evidence, and checks current snapshot evidence before showing it. PreCompact stores per-session source fingerprints under .harness/checkpoints. The current summary and any changed source warnings are computed at resume. Re-read flagged sources such as the project map before relying on them. No transcript is stored by Harness. Unset the variable to return to the legacy summary. The planning safeguards still apply.
+
+Run learn.py without --apply to preview an observation. Repeating an existing source has no effect on Seen. Approval of a lesson as a rule or a check is separate from recording it. Use evals.py --compare BASELINE CANDIDATE --json to compare matching agent, model, scenario and route groups and inspect sample counts. Unavailable runs are visible and excluded from rates and medians.

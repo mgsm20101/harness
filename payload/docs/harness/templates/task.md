@@ -15,6 +15,9 @@ Updated: [YYYY-MM-DD]
 ## Acceptance criteria
 [Fill from actual project evidence.]
 
+## Risk workflow and ownership
+[change_kind, risk_factors, workflow, owner and affected paths]
+
 ## Dependencies
 [Fill from actual project evidence.]
 
