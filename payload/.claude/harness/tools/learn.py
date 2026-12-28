@@ -10,6 +10,7 @@ import tempfile
 sys.dont_write_bytecode = True
 from validate import LESSON_COLUMNS, LESSON_COLUMNS_V2, LESSON_COLUMNS_V3, check_lessons, lesson_result_supported
 
+TEMPLATE = Path(__file__).resolve().parents[1]/'templates/lessons.md'
 SOURCE = re.compile(r'[A-Z][A-Z0-9]*-\d{3,}')
 
 
@@ -23,7 +24,7 @@ def row(values):
 
 def record(args):
     root = Path(args.root).resolve()
-    path = root/'docs/harness/LESSONS.md'
+    path = root/'docs/.records/LESSONS.md'
     if not path.resolve().is_relative_to(root) or path.is_symlink():
         raise ValueError('LESSONS.md must be a local project file')
     problems = check_lessons(root)
@@ -38,7 +39,8 @@ def record(args):
         raise ValueError('A measured outcome requires --result-evidence EVD-NNN')
     if args.outcome != 'pending' and not lesson_result_supported(root,args.outcome,args.result_evidence):
         raise ValueError('Result evidence is missing from the project registry or conflicts with the outcome')
-    original = path.read_text(encoding='utf-8')
+    existed = path.is_file()  # created with the first lesson
+    original = (path if existed else TEMPLATE).read_text(encoding='utf-8')
     lines = original.splitlines()
     table = [n for n,line in enumerate(lines) if line.strip().startswith('|')]
     if len(table) < 2 or table != list(range(table[0],table[-1]+1)):
@@ -76,14 +78,15 @@ def record(args):
         return
     print(f'{"APPLY" if args.apply else "PREVIEW"} {lesson["ID"]} ({lesson["Status"]}): {lesson["Seen"]} observations')
     if args.apply:
+        path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode='w',dir=path.parent,encoding='utf-8',newline='\n',
                                          delete=False) as handle:
             temporary = Path(handle.name)
             handle.write('\n'.join(lines[:table[0]]+replacement+lines[table[-1]+1:])+'\n')
         try:
-            if path.read_text(encoding='utf-8') != original:
+            if path.is_file() != existed or (existed and path.read_text(encoding='utf-8') != original):
                 raise ValueError('LESSONS.md changed during the update; rerun the preview')
-            temporary.chmod(path.stat().st_mode)
+            temporary.chmod((path if existed else TEMPLATE).stat().st_mode)
             os.replace(temporary,path)
         finally:
             temporary.unlink(missing_ok=True)

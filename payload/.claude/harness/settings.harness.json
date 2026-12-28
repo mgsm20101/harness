@@ -1,12 +1,12 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python tools/harness/validate.py *)",
-      "Bash(python tools/harness/scan.py *)",
-      "Bash(python tools/harness/version.py *)",
-      "Bash(python tools/harness/check.py *)",
-      "Bash(python tools/harness/evals.py *)",
-      "Bash(python tools/harness/hooks.py ack *)"
+      "Bash(python .claude/harness/tools/validate.py *)",
+      "Bash(python .claude/harness/tools/scan.py *)",
+      "Bash(python .claude/harness/tools/version.py *)",
+      "Bash(python .claude/harness/tools/check.py *)",
+      "Bash(python .claude/harness/tools/evals.py *)",
+      "Bash(python .claude/harness/tools/hooks.py ack *)"
     ],
     "ask": [
       "Bash(git push *)",
@@ -20,9 +20,9 @@
       "Edit(/**/ruff.toml)",
       "Edit(/**/.flake8)",
       "Edit(/**/mypy.ini)",
-      "Edit(/docs/harness/checks.json)",
+      "Edit(/.claude/harness/checks.json)",
       "Edit(/.claude/settings*.json)",
-      "Edit(/tools/harness/**)"
+      "Edit(/.claude/harness/tools/**)"
     ],
     "deny": [
       "Bash(rm -rf *)",
@@ -47,7 +47,7 @@
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/hooks.py", "guard"],
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/harness/tools/hooks.py", "guard"],
             "timeout": 10
           }
         ]
@@ -58,7 +58,7 @@
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/hooks.py", "guard"],
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/harness/tools/hooks.py", "guard"],
             "timeout": 10
           }
         ]
@@ -69,7 +69,7 @@
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/hooks.py", "guard"],
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/harness/tools/hooks.py", "guard"],
             "timeout": 10
           }
         ]
@@ -81,7 +81,7 @@
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/hooks.py", "session-title"],
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/harness/tools/hooks.py", "session-title"],
             "timeout": 10
           }
         ]
@@ -94,7 +94,7 @@
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/hooks.py", "session-start"],
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/harness/tools/hooks.py", "session-start"],
             "timeout": 15
           }
         ]
@@ -106,7 +106,7 @@
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/hooks.py", "precompact"],
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/harness/tools/hooks.py", "precompact"],
             "timeout": 15
           }
         ]
@@ -118,7 +118,7 @@
           {
             "type": "command",
             "command": "python",
-            "args": ["${CLAUDE_PROJECT_DIR}/tools/harness/check.py", "--hook"],
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/harness/tools/check.py", "--hook"],
             "timeout": 900
           }
         ]

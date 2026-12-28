@@ -1,5 +1,5 @@
 # دليل استخدام الهارنس (عربي)
-النسخة 1.13 • English version: [GUIDE.en.md](GUIDE.en.md)
+النسخة 2.0 • English version: [GUIDE.en.md](GUIDE.en.md)
 
 ## 1. ما هو الهارنس؟
 الهارنس طريقة عمل منظمة تضيفها لأي مشروع تفتحه بأي AI coding agent، مثل Claude Code أو Antigravity أو Codex أو Cursor. الجدول في [AGENTS-COMPAT.md](AGENTS-COMPAT.md) يوضح ما يحصل عليه كل واحد. الدليل يقول "Claude" للاختصار، والمقصود الـ agent الذي تستخدمه. مع الهارنس يحصل على:
@@ -28,7 +28,7 @@
 الأمر الأول معاينة فقط. الثاني ينشئ الملفات ثم يشغّل الـ validator. للتثبيت مباشرة من repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.13.1 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.0.0 -Apply
 ```
 
 على Linux أو macOS استخدم: `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`
@@ -37,7 +37,7 @@
 
 الـ installer لا يكتب فوق أي ملف. لو وجد ملفاً موجوداً بمحتوى مختلف، لا يثبّت أي شيء ويذكر اسم الملف.
 
-**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v1.13.1`. سيسألك سؤالين:
+**باستخدام npx (الأسهل).** داخل فولدر المشروع نفّذ `npx github:mgsm20101/harness#v2.0.0`. سيسألك سؤالين:
 1. الأداة: Claude Code أو Codex أو Antigravity أو أي agent آخر.
 2. المكان: هذا المشروع (الهارنس كاملاً)، أو الأداة نفسها لكل المشاريع (الـ skills المستقلة فقط).
 
@@ -57,12 +57,12 @@
 ```
 
 **بعد التثبيت:**
-1. ادمج محتوى `docs/harness/CLAUDE.fragment.md` في ملف `CLAUDE.md` الخاص بالمشروع لو تستخدم Claude Code، أو في `AGENTS.md` مع أي agent آخر (أنشئه لو غير موجود). لا تستبدل التعليمات الموجودة.
+1. ادمج محتوى `.claude/harness/CLAUDE.fragment.md` في ملف `CLAUDE.md` الخاص بالمشروع لو تستخدم Claude Code، أو في `AGENTS.md` مع أي agent آخر (أنشئه لو غير موجود). لا تستبدل التعليمات الموجودة.
 2. أعد تشغيل الـ agent على المشروع ليكتشف الـ skills والـ agents.
 3. اكتب `/harness` وتأكد من ظهور أوامر `harness-*`.
 
 ## 4. أول جلسة
-1. `/harness-understand`: يقرأ Claude الكود ويكتب `docs/harness/PROJECT-MAP.md`، وفيه:
+1. `/harness-understand`: يقرأ Claude الكود ويكتب `docs/.records/PROJECT-MAP.md`، وفيه:
    - الـ stack.
    - المجلدات.
    - الـ entry points.
@@ -127,7 +127,7 @@
 - كنص: الخطوات، والمتوقع مقابل الفعلي، ورسالة الخطأ؛
 - كاختيارات تضغط عليها: الخطورة، وعدد مرات الحدوث، والبيئات (يمكن اختيار أكثر من واحدة)، وهل كان يعمل من قبل، وهل يوجد حل مؤقت.
 
-يتأكد أن الـ bug غير مسجل من قبل، ثم يحفظه برقم `BUG-NNN` في `docs/harness/bugs/`. بعدها تختار:
+يتأكد أن الـ bug غير مسجل من قبل، ثم يحفظه برقم `BUG-NNN` في `docs/bugs/`. بعدها تختار:
 - **إصلاح الآن:** يمر بخطوات الإصلاح التالية، ويصدر كـ PATCH.
 - **لاحقاً:** يأخذ حالة `triaged`، و `/harness-status` يعرض الـ bugs المفتوحة مرتبة حسب الخطورة.
 - **لن يُصلح**، أو **مكرر**.
@@ -162,7 +162,7 @@
 4. يتحقق من كل شيء.
 5. بعدها فقط تتم الإزالة.
 
-الإزالة تعني النقل إلى `docs/harness/archive/<التاريخ>/`. أما الحذف النهائي فيحتاج طلباً صريحاً ثانياً منك.
+الإزالة تعني النقل إلى `docs/.records/archive/<التاريخ>/`. أما الحذف النهائي فيحتاج طلباً صريحاً ثانياً منك.
 
 **حجم التعديل (تصنيف التغيير).**
 في البداية يصنّف Claude كل طلب ويذكر لك السبب. التصنيف يحدد حجم الإجراءات، وأي جزء من رقم الإصدار يتغير:
@@ -186,7 +186,7 @@
 4. يشغّل كل الاختبارات.
 5. يسألك بشكل منفصل قبل الـ commit، وقبل الـ tag، وقبل الـ push، وقبل الـ deploy.
 
-لا يدخل في الإصدار شغل لم يتم التحقق منه. الإصدار الخاطئ يُسحب (withdrawn) ويُصلح بإصدار جديد، ولا يُعاد كتابته. يمكنك التأكد من الأرقام بنفسك: `python tools/harness/version.py --root . --class feature`
+لا يدخل في الإصدار شغل لم يتم التحقق منه. الإصدار الخاطئ يُسحب (withdrawn) ويُصلح بإصدار جديد، ولا يُعاد كتابته. يمكنك التأكد من الأرقام بنفسك: `python .claude/harness/tools/version.py --root . --class feature`
 
 **حالة المشروع.**
 `/harness-status`
@@ -232,7 +232,7 @@
 المساعد لا يستطيع تشغيل مساعد آخر.
 
 كل مساعد ملزم بأمرين:
-- يحفظ نتيجته في `docs/harness/runs/<RUN-ID>/<stage>-<round>.md`.
+- يحفظ نتيجته في `docs/.records/runs/<RUN-ID>/<stage>-<round>.md`.
 - ينهي رده ببلوك `HARNESS-RESULT` يحتوي الحالة والمخرجات والمشاكل والخطوة التالية.
 
 لو غاب البلوك يقرأ المنسّق الملف. ولو غاب الاثنان تُعلَّم المرحلة `blocked` وتُعاد أو تُنفَّذ مباشرة. لا تُعتبر أي مرحلة ناجحة بالافتراض.
@@ -242,26 +242,34 @@
 ## 8. أين توجد الأشياء
 | المسار | المحتوى |
 |---|---|
-| `docs/harness/PROJECT-MAP.md` | خريطة المشروع من `/harness-understand` |
-| `docs/harness/registry.json` | الفهرس: ID كل سجل ونوعه وحالته ومساره وروابطه |
-| `docs/harness/STATUS.md` | ملخص مؤرخ للقراءة |
-| `docs/harness/runs/<RUN-ID>/` | سجل التشغيل ولفات الخطة والنقد ونتائج الـ agents وسجلات المزامنة |
-| `docs/harness/archive/<التاريخ>/` | الملفات المُزالة عن طريق `/harness-sync` |
-| `docs/harness/templates/` | القوالب الفارغة التي ينسخ منها Claude |
-| `docs/harness/POLICY.md`، `WORKFLOW.md` | القواعد التي يتبعها Claude |
+| **مستنداتك** | |
+| `docs/STATUS.md` | ملخص مؤرخ للتقدم |
+| `docs/ROADMAP.md` | المراحل القادمة والمهمات المؤجلة |
+| `docs/features/<FEAT-ID>-<name>/` | ملفات `spec.md` و `plan.md` و `tasks.md` لكل feature |
+| `docs/bugs/` | تقارير الـ bugs |
+| **السجلات الداخلية** | |
+| `docs/.records/PROJECT-MAP.md` | خريطة المشروع من `/harness-understand` |
+| `docs/.records/registry.json` | الفهرس: ID كل سجل ونوعه وحالته ومساره وروابطه |
+| `docs/.records/runs/<RUN-ID>/` | سجل التشغيل ولفات الخطة والنقد ونتائج الـ agents وسجلات المزامنة |
+| `docs/.records/evals/` | تجارب التقييم المسجّلة |
+| `docs/.records/archive/<التاريخ>/` | الملفات المُزالة عن طريق `/harness-sync` |
+| **الهارنس نفسه** (`.agents/harness/` مع أي agent غير Claude Code) | |
+| `.claude/harness/templates/` | القوالب الفارغة التي ينسخ منها Claude |
+| `.claude/harness/POLICY.md`، `WORKFLOW.md` | القواعد التي يتبعها Claude |
 | `.claude/skills/harness-*/`، `.claude/agents/harness-*.md` | الأوامر والـ agents المساعدة |
-| `tools/harness/validate.py`، `scan.py`، `check.py`، `evals.py` | أدوات الفحص |
-| `docs/harness/LESSONS.md` | الدروس المستفادة (`/harness-learn`)، ولا يُكتب فوقها عند التحديث |
-| `docs/harness/checks.json` | فحوص مشروعك لـ `check.py`، ولا يُكتب فوقها عند التحديث |
-| `docs/harness/settings.harness.json` | قواعد الصلاحيات والـ hooks لدمجها في `.claude/settings.json` |
-| `.harness/` | حالة الـ hooks: حالة بوابة الحقائق ونقطة الحفظ قبل الـ compaction، ولا تضعه في git |
-| `docs/harness/evals/` | تجارب التقييم المسجّلة |
+| `.claude/harness/tools/validate.py`، `scan.py`، `check.py`، `evals.py` | أدوات الفحص |
+| `docs/.records/LESSONS.md` | الدروس المستفادة (`/harness-learn`)، ولا يُكتب فوقها عند التحديث |
+| `.claude/harness/checks.json` | فحوص مشروعك لـ `check.py`، ولا يُكتب فوقها عند التحديث |
+| `.claude/harness/settings.harness.json` | قواعد الصلاحيات والـ hooks لدمجها في `.claude/settings.json` |
+| `.claude/harness/.state/` | حالة الـ hooks والنسخ الاحتياطية للتحديث، والـ git يتجاهله تلقائياً |
+
+لا يظهر أي ملف في `docs/` قبل أن يكون له محتوى حقيقي، فالتثبيت الجديد يضيف مجلد الـ agent فقط. والمشروع الذي فيه أكثر من agent له مجلد هارنس واحد يستخدمه الجميع.
 
 الـ IDs بالشكل `FEAT-001` و `REQ-001` و `TASK-001` و `ADR-001` و `EVD-001` و `CLOSE-001` و `SES-001` و `DOC-001`، ولا يُعاد استخدامها أبداً.
 
 ## 9. أدوات الفحص
 ```powershell
-python tools/harness/validate.py --root .
+python .claude/harness/tools/validate.py --root .
 ```
 يفحص الـ registry:
 - الـ IDs والحالات.
@@ -272,7 +280,7 @@ python tools/harness/validate.py --root .
 يرجع exit code 1 عند وجود أخطاء. يقرأ فقط ولا يشغّل اختباراتك أبداً.
 
 ```powershell
-python tools/harness/scan.py --root . --since <commit-آخر-مزامنة>
+python .claude/harness/tools/scan.py --root . --since <commit-آخر-مزامنة>
 ```
 تقرير read-only عن الفروقات، وفيه أربعة أقسام:
 - **MISSING**: ملف مسجّل غير موجود، مع مكانه الجديد المحتمل.
@@ -285,24 +293,24 @@ python tools/harness/scan.py --root . --since <commit-آخر-مزامنة>
 يمكن إضافة الأداتين إلى الـ CI بجانب اختباراتك الحقيقية، لكنهما لا تغنيان عنها.
 
 ```powershell
-python tools/harness/check.py
+python .claude/harness/tools/check.py
 ```
-يشغّل **فحوص مشروعك أنت** (الاختبارات، الـ lint، فحص الأنواع، الـ build) المسجّلة في `docs/harness/checks.json`:
+يشغّل **فحوص مشروعك أنت** (الاختبارات، الـ lint، فحص الأنواع، الـ build) المسجّلة في `.claude/harness/checks.json`:
 - يقترح `/harness-understand` القائمة من الأوامر التي يجدها في المشروع، ويكتبها بعد موافقتك.
 - كل أمر يعمل بدون shell، وبحد زمني.
 - exit code 2 يعني أن فحصاً فشل.
 - أضف `--json` لمخرجات تقرؤها الأدوات.
 
 ```powershell
-python tools/harness/evals.py
+python .claude/harness/tools/evals.py
 ```
-يعرض نسبة نجاح تجارب التقييم المسجّلة في `docs/harness/evals/`، لكل نسخة من الهارنس ولكل سيناريو. طريقة التسجيل في قسم "How to record a run" داخل `WORKFLOW-EVALS.md`.
+يعرض نسبة نجاح تجارب التقييم المسجّلة في `docs/.records/evals/`، لكل نسخة من الهارنس ولكل سيناريو. طريقة التسجيل في قسم "How to record a run" داخل `WORKFLOW-EVALS.md`.
 
 ```powershell
-python tools/harness/validate.py --audit
+python .claude/harness/tools/validate.py --audit
 ```
 فحص read-only لإعداداتك في إعدادات المشروع والإعدادات المحلية وإعدادات المستخدم:
-- **الوجود:** hooks الهارنس، وفحوص stop في `checks.json`، وقاعدة deny لـ `--no-verify`، وقاعدة ask لـ `tools/harness/**`، وسجل جلسة.
+- **الوجود:** hooks الهارنس، وفحوص stop في `checks.json`، وقاعدة deny لـ `--no-verify`، وقاعدة ask لـ `.claude/harness/tools/**`، وسجل جلسة.
 - **الأمان:** `defaultMode` بقيمة `bypassPermissions` أو `dontAsk`، والسماح بـ `Bash(*)`، و `HARNESS_HOOKS=off` محفوظ في `.claude/settings.json` المشترك، ونصوص تشبه الأسرار في `CLAUDE.md` أو `AGENTS.md` أو الإعدادات. السر يُذكر كـ file:line واسم النمط فقط، ولا تُطبع قيمته أبداً.
 - **معلومة:** الـ hooks الأخرى التي ليست من الهارنس.
 - أهم 3 إجراءات.
@@ -310,7 +318,7 @@ python tools/harness/validate.py --audit
 `--json` يعطي نفس البيانات للأدوات، و `--home DIR` يحدد مكان إعدادات المستخدم. يرجع exit code 1 فقط عند وجود مشكلة أمان. يشغّله `/harness-status` و `/harness-start`.
 
 ### الفحص التلقائي وقواعد الأمان (Claude Code)
-ملف `docs/harness/settings.harness.json` فيه قواعد الصلاحيات والـ hooks. شغّل `/harness-start` ووافق على دمجه في `.claude/settings.json`، وإعداداتك الحالية تبقى كما هي.
+ملف `.claude/harness/settings.harness.json` فيه قواعد الصلاحيات والـ hooks. شغّل `/harness-start` ووافق على دمجه في `.claude/settings.json`، وإعداداتك الحالية تبقى كما هي.
 - **Stop hook:** قبل أن ينهي Claude شغله يشغّل `check.py`. لو فشل فحص، يصل الخطأ إلى Claude فيصلحه أولاً. بعد 3 محاولات فاشلة في نفس الرسالة يتوقف ويبلغك، بدل أن يدور في حلقة.
 - **قواعد الصلاحيات:**
   - ممنوع: `rm -rf`، والـ force push، و `git reset --hard`، وقراءة ملفات `.env` و `secrets/` والمفاتيح.
@@ -320,7 +328,7 @@ python tools/harness/validate.py --audit
 القواعد ليست sandbox. للشغل الخطير استخدم container أو devcontainer أو جلسة سحابية. Codex يأخذ نفس القواعد كنص في AGENTS.md.
 
 ### حراسة قبل التعديل (Claude Code)
-`tools/harness/hooks.py` يعمل كـ hooks من نفس الإعدادات. تشغيل Python مع كل تعديل أو أمر shell يأخذ وقتاً بسيطاً.
+`.claude/harness/tools/hooks.py` يعمل كـ hooks من نفس الإعدادات. تشغيل Python مع كل تعديل أو أمر shell يأخذ وقتاً بسيطاً.
 
 **بوابة الحقائق (fact gate).** أول تعديل لملف كود في الجلسة يُمنع مرة واحدة. على Claude أن يرد أولاً بـ 4 حقائق قصيرة:
 1. من يستورد الملف أو يستخدمه (للملف الجديد: من سيستدعيه)؛
@@ -330,16 +338,16 @@ python tools/harness/validate.py --audit
 
 بعدها يعيد المحاولة فيمر التعديل.
 - المنع الواحد يغطي مجموعة ملفات كاملة: الملف المستهدف مع ملفات الكود الأخرى المتغيرة في git، حتى 15 ملفاً. إعادة المحاولة على أي ملف في المجموعة تفتحها كلها.
-- ما يخضع للبوابة: ملفات الكود (`.py` و `.ts` و `.cs` و `.sql` و `.sh` وما يشبهها). لا تخضع لها أبداً: ملفات Markdown و `docs/harness/**` و `.harness/**`. الـ agents المساعدة تخضع لها أيضاً.
-- المستثنى افتراضياً: الاختبارات والـ snapshots و `generated/` و `dist/` و `build/`. القائمة في `"guard": {"exempt": [...]}` داخل `docs/harness/checks.json`. الـ migrations تبقى خاضعة للبوابة.
-- للملفات التي سيعدلها Claude ولم تتغير بعد، يذكر حقائقها أيضاً ثم ينفذ مرة واحدة `python tools/harness/hooks.py ack <file> ...`.
+- ما يخضع للبوابة: ملفات الكود (`.py` و `.ts` و `.cs` و `.sql` و `.sh` وما يشبهها). لا تخضع لها أبداً: ملفات Markdown و `docs/.records/**` و `.claude/harness/.state/**`. الـ agents المساعدة تخضع لها أيضاً.
+- المستثنى افتراضياً: الاختبارات والـ snapshots و `generated/` و `dist/` و `build/`. القائمة في `"guard": {"exempt": [...]}` داخل `.claude/harness/checks.json`. الـ migrations تبقى خاضعة للبوابة.
+- للملفات التي سيعدلها Claude ولم تتغير بعد، يذكر حقائقها أيضاً ثم ينفذ مرة واحدة `python .claude/harness/tools/hooks.py ack <file> ...`.
 - لإيقاف البوابة وحدها: `"guard": {"exempt": ["**"]}`.
 
 البوابة تتأكد أن الحقائق قيلت، لا أنها صحيحة. اقرأها.
 
 **ممنوع تخطي git hooks.** الأوامر التي تتخطى الـ git hooks تُمنع: `--no-verify` (أو اختصار له مثل `--no-veri`)، و `-n` داخل مجموعة flags لـ `git commit` مثل `-am x -n`، و `-c core.hooksPath=...` أو `--config-env core.hooksPath`. يصلح Claude ما يبلّغ عنه الـ hook بدلاً من ذلك. هذا الفحص يقرأ نص الأمر فقط، فهو best-effort، وقواعد الـ deny طبقة ثانية.
 
-**إعدادات محمية.** يسألك Claude قبل تعديل إعدادات الـ lint والتنسيق (`.eslintrc*` و `eslint.config.*` و `.prettierrc*` و `ruff.toml` و `.flake8` و `mypy.ini`)، و `docs/harness/checks.json`، و `.claude/settings*.json`، و `tools/harness/**`. الحدود: وضع `bypassPermissions` يتخطى قواعد ask، والكتابة عن طريق Bash أو PowerShell تتخطى هذه القواعد وبوابة الحقائق معاً.
+**إعدادات محمية.** يسألك Claude قبل تعديل إعدادات الـ lint والتنسيق (`.eslintrc*` و `eslint.config.*` و `.prettierrc*` و `ruff.toml` و `.flake8` و `mypy.ini`)، و `.claude/harness/checks.json`، و `.claude/settings*.json`، و `.claude/harness/tools/**`. الحدود: وضع `bypassPermissions` يتخطى قواعد ask، والكتابة عن طريق Bash أو PowerShell تتخطى هذه القواعد وبوابة الحقائق معاً.
 
 **‏lean-ctx.** الـ hooks تفحص أدوات lean-ctx التي تعدّل ملفات أو تشغّل أوامر (`ctx_patch` و`ctx_edit` و`ctx_refactor` و`ctx_shell` و`shell` و`ctx_execute` و`ctx_call`) مثل الأدوات العادية. قواعد الصلاحيات لا تشملها: قواعد `Bash(...)` و`Read(...)` لا تنطبق على أدوات MCP، فاضبط حدودها من lean-ctx نفسه. إعادة التسمية بـ `ctx_refactor` قد تغيّر ملفات لم تُذكر في الأمر. بعد الترقية من 1.13.0 أو أقدم شغّل `/harness-start` لدمج مدخل `PreToolUse` الجديد، والـ audit ينبّهك ما دام ناقصاً.
 
@@ -347,13 +355,13 @@ python tools/harness/validate.py --audit
 
 ### ذاكرة الجلسة
 - عند البداية والاستئناف و `/clear` وبعد الـ compaction، يعطي SessionStart hook لـ Claude ملخصاً قصيراً (2000 حرف كحد أقصى): الخطوة التالية بالضبط من آخر جلسة، وأي workflow run مفتوح، والفحوص الفاشلة، والدروس بحالة `rule` التي يطابق نطاقها الملفات المتغيرة. Claude يظل يقرأ سجل التسليم بنفسه.
-- قبل الـ compaction يكتب PreCompact hook ملف `.harness/checkpoint.json` (الـ branch، والملفات المتغيرة، والـ run النشط)، والملخص بعد الـ compaction يتضمنه.
+- قبل الـ compaction يكتب PreCompact hook ملف `.claude/harness/.state/checkpoint.json` (الـ branch، والملفات المتغيرة، والـ run النشط)، والملخص بعد الـ compaction يتضمنه.
 - سجل الجلسة فيه "ما نجح"، و"ما لم ينجح ولماذا"، و"ما لم يُجرَّب بعد"، حتى لا تكرر الجلسة التالية محاولة فاشلة.
 - يقترح `/harness-workflow` تنفيذ `/compact` عند حدود المراحل: بعد اعتماد الخطة وقبل المراجعة.
 
 ### الدروس المستفادة
 عندما يحصل خطأ، شغّل `/harness-learn`. أمثلة: bug اتصلّح، أو فحص فشل 3 مرات، أو صحّحت لـ Claude حاجة.
-- يكتب قاعدة واحدة واضحة في `docs/harness/LESSONS.md`، ومعها المسارات التي تنطبق عليها.
+- يكتب قاعدة واحدة واضحة في `docs/.records/LESSONS.md`، ومعها المسارات التي تنطبق عليها.
 - كل مهمة وخطة ومراجعة بعد ذلك تقرأ القواعد المطابقة أولاً.
 
 لكل درس **Status** وعدد مرات ظهور **Seen**:
@@ -367,25 +375,25 @@ python tools/harness/validate.py --audit
 نفس الخطأ له 3 محاولات إصلاح كحد أقصى، ونفس ملاحظة المراجعة لها 3 لفات كحد أقصى. بعدها يتوقف Claude، ويعلّم المهمة `blocked`، ويقول لك ماذا جرّب، وأنت تقرر الخطوة التالية.
 
 ### Antigravity
-ثبّت بـ `--tool antigravity`. الـ skills تروح `.agents/skills/` والـ subagents تروح `.agents/agents/`. بعدها شغّل `/harness-start`، وهو يدمج `docs/harness/CLAUDE.fragment.md` في `AGENTS.md` و`docs/harness/hooks.antigravity.json` في `.agents/hooks.json` بعد موافقتك.
+ثبّت بـ `--tool antigravity`. الـ skills تروح `.agents/skills/` والـ subagents تروح `.agents/agents/`. بعدها شغّل `/harness-start`، وهو يدمج `.claude/harness/CLAUDE.fragment.md` في `AGENTS.md` و`.claude/harness/hooks.antigravity.json` في `.agents/hooks.json` بعد موافقتك.
 - `harness-guard`: بوابة الحقائق ومنع تجاوز git hooks على `edit_file` و`write_file` و`run_command`، وملفات الإعدادات المحمية تسألك الأول.
 - `harness-session`: آخر handover في بداية المحادثة.
 - `harness-checks`: فحوصات المشروع قبل ما الـ agent يقف (لحد 3 محاولات).
 - توقف hook واحد بـ `"enabled": false` في الـ entry بتاعه، أو كلهم بـ `HARNESS_HOOKS=off` في الـ environment.
-- مش موجود: PreCompact (الـ `/compact` بتاع Antigravity بيحفظ الحالة) وقواعد صلاحيات Claude؛ استخدم الـ permission preset والـ sandbox بتوع Antigravity. الـ hooks بتعدّي لو حصل crash أو timeout. لو مش بتشتغل خالص، اكتب المسار الكامل لـ `tools/harness/hooks.py` في كل command.
+- مش موجود: PreCompact (الـ `/compact` بتاع Antigravity بيحفظ الحالة) وقواعد صلاحيات Claude؛ استخدم الـ permission preset والـ sandbox بتوع Antigravity. الـ hooks بتعدّي لو حصل crash أو timeout. لو مش بتشتغل خالص، اكتب المسار الكامل لـ `.claude/harness/tools/hooks.py` في كل command.
 
 ### أي agent آخر
 ثبّت بـ `--tool any` مع Cursor أو GitHub Copilot أو OpenCode أو Windsurf أو أي agent يقرأ `AGENTS.md` و`.agents/skills/`. أما Cline فيستخدم `--tool claude`. الجدول الكامل في [AGENTS-COMPAT.md](AGENTS-COMPAT.md). ادمج `CLAUDE.fragment.md` في `AGENTS.md`، ثم اطلب من الـ agent تشغيل harness-start. القواعد هنا إرشاد فقط، لذلك أضف الفحوصات التالية.
 
 ### الفحص عند الـ commit وفي الـ CI
 يعمل مع أي agent وأي شخص. يثبّته `/harness-start` بعد موافقتك، أو انسخه بنفسك:
-- `docs/harness/templates/pre-commit`: يشغّل فحوصات `stop` قبل كل commit ويمنعه لو فشل أحدها. الـ git لا يشارك الـ hooks، فكل clone يحتاج نسخة. `--no-verify` يتخطاه. يفحص الملفات الـ staged في نسخة مؤقتة بدون المجلدات المتجاهلة: لو احتاج الفحص إلى `node_modules` أو ما يشبهه، احذف `--index` من الـ hook ليفحص مجلد العمل نفسه.
-- `docs/harness/templates/harness-ci.yml`: نفس الفحوصات على GitHub. انسخه إلى `.github/workflows/harness.yml`، وأضف خطوات تجهيز مشروعك، واجعله required check. بدون ذلك، فشله لا يمنع الـ merge.
+- `.claude/harness/templates/pre-commit`: يشغّل فحوصات `stop` قبل كل commit ويمنعه لو فشل أحدها. الـ git لا يشارك الـ hooks، فكل clone يحتاج نسخة. `--no-verify` يتخطاه. يفحص الملفات الـ staged في نسخة مؤقتة بدون المجلدات المتجاهلة: لو احتاج الفحص إلى `node_modules` أو ما يشبهه، احذف `--index` من الـ hook ليفحص مجلد العمل نفسه.
+- `.claude/harness/templates/harness-ci.yml`: نفس الفحوصات على GitHub. انسخه إلى `.github/workflows/harness.yml`، وأضف خطوات تجهيز مشروعك، واجعله required check. بدون ذلك، فشله لا يمنع الـ merge.
 
 ### هل الـ hook يعمل فعلاً؟
 للتخطيط استخدم وضع plan عندما ترسل الأداة `permission_mode=plan`، أو شغّل الجلسة مع `HARNESS_READ_ONLY=1` ثم ألغِه قبل التنفيذ. يتوقف التتبع وحفظ نقاط الاستئناف وفحص Stop دون تسجيل نجاح، وتُمنع التعديلات المشمولة بالـ hooks وأوامر ack. تظل قراءة السياق وحماية Git متاحة. لا يعزل هذا الوضع أوامر Shell. الطلب النصي وحده قد لا يصل إلى الـ hooks، وبالتالي يمكن أن تعمل فحوص Stop المهيأة.
 
-لتشخيص الـ hooks فقط، فعّل `HARNESS_TRACE=1` قبل بدء الجلسة ثم شغّل `python tools/harness/validate.py --audit`. غياب التوقيت لا يثبت أن الـ hook لم يعمل.
+لتشخيص الـ hooks فقط، فعّل `HARNESS_TRACE=1` قبل بدء الجلسة ثم شغّل `python .claude/harness/tools/validate.py --audit`. غياب التوقيت لا يثبت أن الـ hook لم يعمل.
 
 ## 10. قواعد مهمة
 - **الإغلاق يُستحق.** لا تُغلق ميزة إلا بأدلة ناجحة على نفس الـ revision الذي تم اختباره، وبإغلاق مقبول. الإغلاق لا يعني النشر.
@@ -398,19 +406,24 @@ python tools/harness/validate.py --audit
 ## 11. تحديث الهارنس وإزالته
 - **التحديث.** اعمل commit لشغلك أولاً. بعدها نفّذ نفس أمر npx داخل المشروع، وهو سيكتشف أن الهارنس موجود ويتحول إلى وضع التحديث:
   ```powershell
-  npx github:mgsm20101/harness#v1.13.1
+  npx github:mgsm20101/harness#v2.0.0
   ```
-  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v1.13.1 -Update -Apply`)
+  (أو `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v2.0.0 -Update -Apply`)
 
   يعرض عليك الخطة أولاً: الملفات الجديدة، والملفات التي سيحدّثها، والملفات التي سيتركها كما هي. بعد ذلك:
-  - ملفات الهارنس التي لم تعدّلها تُستبدل، وتُحفظ النسخة القديمة في `.harness-update/<date>/backup/`.
-  - الملفات التي عدّلتها تبقى كما هي، وتوضع النسخة الجديدة منها في `.harness-update/<date>/new/` لتدمجها. اطلب من Claude: "ادمج تحديث الهارنس الموجود في .harness-update/<date>".
-  - `registry.json` و `STATUS.md` فيهما بيانات مشروعك، ولا يُلمسان أبداً.
-  - ملف `docs/harness/HARNESS-VERSION` يوضح النسخة المثبتة.
+  - ملفات الهارنس التي لم تعدّلها تُستبدل، وتُحفظ النسخة القديمة في `.claude/harness/.state/updates/<date>/backup/`.
+  - الملفات التي عدّلتها تبقى كما هي، وتوضع النسخة الجديدة منها في `.claude/harness/.state/updates/<date>/new/` لتدمجها. اطلب من Claude: "ادمج تحديث الهارنس الموجود في .claude/harness/.state/updates/<date>".
+  - `checks.json` وكل ما في `docs/` بيانات مشروعك، ولا تُستبدل أبداً.
+  - ملف `.claude/harness/HARNESS-VERSION` يوضح النسخة المثبتة.
 
-  بعد التحديث، راجع `CLAUDE.fragment.md` لترى السطور الجديدة وتضيفها إلى `CLAUDE.md` أو `AGENTS.md`، ثم أعد تشغيل الـ agent. عند الانتهاء احذف `.harness-update/` أو استبعده من git.
-- **الإزالة.** احذف فقط ملفات الهارنس التي راجعتها: `.claude/skills/harness-*` و `.claude/agents/harness-*` و `tools/harness/`. احتفظ بسجلات `docs/harness/` لو أردت الاحتفاظ بالتاريخ.
-- **إزالة الـ hooks فقط.** في `.claude/settings.json` احذف الـ PreToolUse entries الاثنين، والـ SessionStart entry، والـ PreCompact entry التي تشغّل `tools/harness/hooks.py`، وقواعد ask و deny الخاصة بالهارنس. بعدها شغّل `python tools/harness/validate.py --audit` لتتأكد أنها أُزيلت.
+  بعد التحديث، راجع `CLAUDE.fragment.md` لترى السطور الجديدة وتضيفها إلى `CLAUDE.md` أو `AGENTS.md`، ثم أعد تشغيل الـ agent. الـ git يتجاهل `.claude/harness/.state/updates/`، واحذفه عندما لا تحتاج النسخ الاحتياطية.
+- **من 1.x إلى 2.x.** نفس الأمر ينقل المشروع إلى الترتيب الجديد. يختفي `docs/harness/` و `tools/harness/`: الهارنس ينتقل إلى مجلد الـ agent، والسجلات إلى `docs/.records/`، والـ spec والـ plan والـ tasks لكل feature إلى `docs/features/`.
+  - المعاينة تعرض كل نقل وكل سطر سيتغير في ملفاتك (الإعدادات، والـ git hook، والـ CI، والروابط، والسكربتات). لا يُكتب شيء قبل موافقتك.
+  - أي سكربت عدّلته أو أضفته في `tools/harness/` يبقى مكانه ويظهر في القائمة.
+  - لو فشل الفحص بعد النقل، يرجع المشروع كما كان تلقائياً. وللتراجع لاحقاً استخدم `--rollback` (بالأسفل).
+  - **أعد تشغيل الـ agent بعدها مباشرة.** الجلسة المفتوحة قد تستدعي مسارات الـ hooks القديمة، وعندها يمنع Claude Code أدواته.
+- **الإزالة.** احذف فقط ملفات الهارنس التي راجعتها: `.claude/skills/harness-*` و `.claude/agents/harness-*` و `.claude/harness/`. أزل الـ hooks أولاً (النقطة التالية) وإلا ستمنع الـ agent من العمل. احتفظ بمجلد `docs/.records/` لو أردت الاحتفاظ بالتاريخ.
+- **إزالة الـ hooks فقط.** في `.claude/settings.json` احذف كل hook entry يشغّل سكربت من `.claude/harness/tools/` (وهما `hooks.py` و `check.py`، وفي Antigravity: ملف `.agents/hooks.json`)، وقواعد ask و deny الخاصة بالهارنس. بعدها شغّل `python .claude/harness/tools/validate.py --audit` لتتأكد أنها أُزيلت.
 
 ## 12. حل المشاكل
 | المشكلة | الحل |
@@ -418,7 +431,7 @@ python tools/harness/validate.py --audit
 | الأوامر لا تظهر | أعد تشغيل الـ agent على مجلد المشروع، وتأكد من وجود `.claude/skills/harness-*/SKILL.md` (أو `.agents/skills/` مع Codex و Antigravity و `any`)، وابحث عن skill بنفس الاسم في مكان آخر |
 | التثبيت يقول "Conflict; no files installed" | يوجد ملف بمحتوى مختلف، وغالباً يكون من نسخة أقدم. قارنه وادمجه يدوياً |
 | `Python 3.10+ not found` | ثبّت Python، أو تأكد أن `py -3` أو `python` يعمل في الـ terminal |
-| مساعد لم يرجّع شيئاً | ابحث عن ملف نتيجته في `docs/harness/runs/`. لو غير موجود فالمرحلة `blocked`: اطلب من Claude إعادتها |
+| مساعد لم يرجّع شيئاً | ابحث عن ملف نتيجته في `docs/.records/runs/`. لو غير موجود فالمرحلة `blocked`: اطلب من Claude إعادتها |
 | الـ validator يقول "exact revision required" | ضع الـ commit hash الحقيقي (`git rev-parse HEAD`)، وليس HEAD أو latest |
 | الـ validator يقول "unfilled template placeholder" | ملف مسجّل ما زال فيه `[Fill from actual project evidence.]`. املأه أو ألغِ تسجيله |
 | `scan.py` يعرض ملفات UNREGISTERED كثيرة | شغّل `/harness-sync`، وسيسجّل Claude الملفات التابعة للهارنس ويذكر الباقي كغير مُدار |
@@ -426,7 +439,7 @@ python tools/harness/validate.py --audit
 | `version.py` يقول "inconsistent versions" | ملفا إصدار مختلفان (مثلاً package.json و .csproj). حدد الصحيح ووحّدهما قبل الإصدار |
 | الـ validator يقول "version already used" | كل إصدار يحتاج رقماً جديداً، والإصدار المسحوب يحتفظ برقمه |
 | لوب التحسين مستمر | يتوقف بعد 5 لفات بحد أقصى، أو قبلها لو لفة لم تغيّر شيئاً، ويشرح المتبقي حسب النوع. اقبل هذه الأنواع، أو اطلب من 1 إلى 3 لفات إضافية للباقي، أو أخرجه من النطاق |
-| تعديل مُنع بسبب بوابة الحقائق | متوقع مرة لكل مجموعة ملفات: يذكر Claude الحقائق الأربع ويعيد المحاولة. للملفات الكثيرة التي لم تتغير بعد، يذكر حقائقها وينفذ `python tools/harness/hooks.py ack <file> ...`. استثنِ فولدرات عن طريق `guard.exempt` في `checks.json` |
+| تعديل مُنع بسبب بوابة الحقائق | متوقع مرة لكل مجموعة ملفات: يذكر Claude الحقائق الأربع ويعيد المحاولة. للملفات الكثيرة التي لم تتغير بعد، يذكر حقائقها وينفذ `python .claude/harness/tools/hooks.py ack <file> ...`. استثنِ فولدرات عن طريق `guard.exempt` في `checks.json` |
 | أمر git مُنع وهو لا يتخطى أي hook | الفحص يقرأ نص الأمر وقد يخطئ. أعد صياغة الأمر، أو ضع `HARNESS_HOOKS=off` في `.claude/settings.local.json` لهذه الخطوة ثم أعده بعدها |
 
 
@@ -441,11 +454,11 @@ python tools/harness/validate.py --audit
 
 شغّل `python tools/install.py --tool codex --capabilities` من مصدر المثبت لمعرفة المسارات والقوالب المتاحة. التقرير يعرض قدرات الحزمة التثبيتية، ويتحقق من التشغيل عن طريق تجربة منفصلة. استخدم تعليمات Markdown عند عدم توفر اكتشاف المهارات أو التفويض.
 
-عاين الترقية باستخدام `--update` وعاين التراجع باستخدام `--target <project> --rollback <transaction>`. أضف `--apply` عند التنفيذ. يستعيد التراجع الملفات المدارة ويحذف الإضافات التي بقيت مطابقة للترقية. أي تعديل لاحق في ملف معني يوقف الفحص قبل الكتابة. نفّذ التراجع بترتيب عكسي للترقيات، واستخدم فقط سجل معاملة أنشأها المثبت في المشروع.
+عاين الترقية باستخدام `--update` وعاين التراجع باستخدام `--target <project> --rollback <transaction>`. أضف `--apply` عند التنفيذ. يستعيد التراجع الملفات المدارة ويحذف الإضافات التي بقيت مطابقة للترقية. وفي النقل من 1.x يستعيد كل ملف نُقل أو تغيّر. أي تعديل لاحق في ملف معني يوقف الفحص قبل الكتابة. نفّذ التراجع بترتيب عكسي للترقيات، واستخدم فقط سجل معاملة أنشأها المثبت في المشروع.
 
 في Antigravity CLI ممكن يبدأ الـ hook من خارج مساحة العمل. عند دمج إعدادات الجهاز استخدم المسار المطلق لـ Python وملفات الـ hooks، وتحقق من الأذونات الضيقة للأوامر.
 
-استخدم `python tools/harness/project_profile.py --root .` لاقتراح أوامر البناء والفحص بدون تشغيلها. مرّر `--changed` لكل مسار متغير لتحديد الحزم المتأثرة والاعتماديات المعروفة. عرّف cwd داخل إعداد الفحص عند تشغيله من حزمة فرعية.
+استخدم `python .claude/harness/tools/project_profile.py --root .` لاقتراح أوامر البناء والفحص بدون تشغيلها. مرّر `--changed` لكل مسار متغير لتحديد الحزم المتأثرة والاعتماديات المعروفة. عرّف cwd داخل إعداد الفحص عند تشغيله من حزمة فرعية.
 
 
 ### السياق والتعلم والقياس

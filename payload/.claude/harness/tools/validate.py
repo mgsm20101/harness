@@ -28,13 +28,48 @@ SEVERITIES = {'critical','high','medium','low'}
 CLASSES = {'major','feature','small','chore'}
 SEMVER = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?')
 
-REGISTRY = 'docs/harness/registry.json'
+REGISTRY = 'docs/.records/registry.json'
+LEGACY_REGISTRY = 'docs/harness/registry.json'
+STATE = '.claude/harness/.state'
+# Harness 1.x kept its own files in docs/harness next to the records.
+LEGACY_ENGINE = (r'(?:AGENTS-COMPAT\.md|CLAUDE\.fragment\.md|EXAMPLE\.md|GUIDE\.(?:ar|en)\.md|HARNESS-VERSION|INTEGRATION\.md|POLICY\.md'
+                 r'|WORKFLOW(?:-EVALS)?\.md|checks\.json|hooks\.antigravity\.json|settings\.harness\.json|templates(?![\w-]))')
+
+
+def relocate(text, commands=False, engine='.claude/harness'):
+    """Rewrite 1.x paths to the 2.x layout. Records keep the commands that really ran, so commands=False leaves
+    tools/harness alone. The installer moves files with this same function, so old and new paths always agree."""
+    if '\\' in text:  # Windows paths, with one backslash or the two of a JSON string
+        def windows(match):
+            sep = match[1]
+            return relocate(match[0].replace(sep, '/'), commands, engine).replace('/', sep)
+        text = re.sub(r'(?<![\w.-])(?:docs|tools)(\\{1,2})harness(?:\1[\w.-]+)*', windows, text)
+    for pattern, new in ((r'runs/([\w.-]+)/(spec|plan|tasks)\.md', r'docs/features/\1/\2.md'),
+                         (r'STATUS\.md', 'docs/STATUS.md'), (r'bugs(?![\w-])', 'docs/bugs'),
+                         (r'(?=' + LEGACY_ENGINE + ')', engine + '/'), (r'(?=[\w.<-])', 'docs/.records/')):
+        text = re.sub(r'(?<![\w.-])docs/harness/' + pattern, new, text)
+    text = re.sub(r'(?<![\w.-])docs/harness(?![\w-]|\.\w)', engine, text)
+    return re.sub(r'(?<![\w.-])tools/harness(?![\w-]|\.\w)', engine + '/tools', text) if commands else text
+
+
+def load_registry(root):
+    """The registry, or an empty one before the first record. Raises when it existed and is gone."""
+    path = Path(root)/REGISTRY
+    if path.exists():
+        return json.loads(path.read_text(encoding='utf-8'))
+    if (Path(root)/LEGACY_REGISTRY).exists():
+        raise ValueError('this project uses the 1.x layout; update the harness with --update to move its records')
+    if committed_registry(root):
+        raise ValueError(f'{REGISTRY} is committed but missing from the working tree')
+    return {'schema_version': 1, 'artifacts': []}
+
+
 BEHAVIOR_EVIDENCE = {'regression-test', 'unit-test', 'integration-test', 'acceptance-test', 'manual-verification'}
 
 
 def snapshot(root):
     root = Path(root).resolve()
-    registry = json.loads((root / REGISTRY).read_text(encoding='utf-8'))
+    registry = load_registry(root)
     excluded = {REGISTRY}
     excluded.update(record['path'] for record in registry['artifacts']
                     if record.get('kind') in {'evidence', 'closure'} and record.get('path'))
@@ -47,7 +82,8 @@ def snapshot(root):
         files = {path.relative_to(root) for path in root.rglob('*') if path.is_file()}
     digest = hashlib.sha256()
     for relative in sorted(files, key=lambda p: p.as_posix()):
-        if relative.as_posix() in excluded or any(part in {'.git', '.harness', '__pycache__'} for part in relative.parts):
+        if relative.as_posix() in excluded or any(part in {'.git', '.harness', '__pycache__'} for part in relative.parts)\
+                or relative.as_posix().startswith(STATE + '/'):
             continue
         path = root / relative
         if path.is_symlink() or not path.resolve().is_relative_to(root):
@@ -67,10 +103,13 @@ def baseline_registry(root, base):
         raise ValueError('baseline requires a full Git commit ID')
     prefix = subprocess.check_output(['git','rev-parse','--show-prefix'], cwd=root, text=True).strip()
     subprocess.run(['git','cat-file','-e',base+'^{commit}'], cwd=root, check=True, capture_output=True)
-    old = subprocess.run(['git','show',f'{base}:{prefix}{REGISTRY}'], cwd=root, capture_output=True)
-    if old.returncode:
-        return {}
-    return {record['id']: record for record in json.loads(old.stdout)['artifacts']}
+    for name in (REGISTRY, LEGACY_REGISTRY):
+        old = subprocess.run(['git','show',f'{base}:{prefix}{name}'], cwd=root, capture_output=True)
+        if old.returncode == 0:
+            text = old.stdout.decode('utf-8')
+            text = relocate(text) if name == LEGACY_REGISTRY else text
+            return {record['id']: record for record in json.loads(text)['artifacts']}
+    return {}
 
 
 def committed_registry(root):
@@ -206,17 +245,17 @@ def validate(root, strict=False, base=None):
             return False
         actual = root.joinpath(*p.parts)
         return actual.resolve().is_relative_to(root) and actual.is_file()
-    registry = root/'docs/harness/registry.json'
+    registry = root/'docs/.records/registry.json'
     if not registry.resolve().is_relative_to(root):
         return ['Registry escapes root'], []
     try:
-        data = json.loads(registry.read_text(encoding='utf-8'))
+        data = load_registry(root)
     except (OSError,ValueError) as exc:
         return [f'Cannot read registry: {exc}'], []
     if not isinstance(data,dict) or data.get('schema_version') != 1 or not isinstance(data.get('artifacts'),list):
         return ['Expected schema_version 1 and artifacts array'], []
     records = data['artifacts']; index = {}
-    if not records: warnings.append('Empty starter registry: project has not been assessed')
+    if not records: warnings.append('No records yet: project has not been assessed')
     for a in records:
         if not isinstance(a,dict):
             fail('Artifact must be an object'); continue
@@ -287,6 +326,7 @@ def validate(root, strict=False, base=None):
                           and index[x]['revision'] == b['revision'] and ident in index[x]['links']]
             if not regression: fail(f'{ident}: closed bug needs passing evidence at its revision linked both ways')
     historical = baseline_registry(root, base) if base else {} if strict else committed_registry(root)
+    if historical and not registry.is_file(): fail(f'{REGISTRY} existed at the baseline and is missing now')
     current_snapshot = None
 
     def needs_strict(record):
@@ -406,7 +446,7 @@ LESSON_STATUS = {'hint','rule','superseded'}
 ENFORCEMENT = re.compile(r'^(none|check|validator|policy)\b')
 
 def lesson_result_supported(root,outcome,ident):
-    registry = root/'docs/harness/registry.json'
+    registry = root/'docs/.records/registry.json'
     if not registry.resolve().is_relative_to(root.resolve()):
         return False
     try:
@@ -422,7 +462,7 @@ def lesson_result_supported(root,outcome,ident):
 
 def check_lessons(root):
     """LESSONS.md: one table, unique L-NNN IDs, every column filled, a known enforcement."""
-    path = root/'docs/harness/LESSONS.md'
+    path = root/'docs/.records/LESSONS.md'
     if not path.is_file(): return []
     problems, seen = [], set()
     rows = [l.strip() for l in path.read_text(encoding='utf-8').splitlines() if l.strip().startswith('|')]
@@ -456,7 +496,7 @@ def check_lessons(root):
     return problems
 
 def check_checks(root):
-    path = root/'docs/harness/checks.json'
+    path = root/'.claude/harness/checks.json'
     if not path.is_file(): return []
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
@@ -529,20 +569,20 @@ def antigravity_commands(hooks):
                         yield event, str(h['command']).replace('\\','/'), enabled
 
 def stop_checks(root):
-    try: checks = json.loads((root/'docs/harness/checks.json').read_text(encoding='utf-8'))
+    try: checks = json.loads((root/'.claude/harness/checks.json').read_text(encoding='utf-8'))
     except (OSError,ValueError): checks = {}
     return [c for c in (checks.get('checks') or [] if isinstance(checks,dict) else [])
             if isinstance(c,dict) and 'stop' in c.get('on',['stop','manual'])]
 
 def seen_hooks(root, tool):
     """{event: last run time} written by hooks.py and check.py for this tool."""
-    try: seen = json.loads((root/'.harness/hooks-seen.json').read_text(encoding='utf-8'))
+    try: seen = json.loads((root/'.claude/harness/.state/hooks-seen.json').read_text(encoding='utf-8'))
     except (OSError,ValueError): seen = {}
     pairs = [(k.partition(' '), v) for k, v in seen.items()] if isinstance(seen,dict) else []
     return {event: str(v) for (agent, _, event), v in pairs if agent == tool}
 
 def runs_checks(path):
-    try: return 'tools/harness/check.py' in path.read_text(encoding='utf-8', errors='replace')
+    try: return '.claude/harness/tools/check.py' in path.read_text(encoding='utf-8', errors='replace')
     except OSError: return False
 
 def pre_commit_installed(root):
@@ -560,18 +600,18 @@ def audit_any(root):
     """An agent without harness hooks: instructions plus the git and CI checks."""
     try: agents = (root/'AGENTS.md').read_text(encoding='utf-8', errors='replace')
     except OSError: agents = ''
-    items = [('AGENTS.md has the harness rules', 'docs/harness' in agents, 'Merge docs/harness/CLAUDE.fragment.md into AGENTS.md'),
+    items = [('AGENTS.md has the harness rules', '.claude/harness' in agents, 'Merge .claude/harness/CLAUDE.fragment.md into AGENTS.md'),
              ('skills in .agents/skills', (root/'.agents/skills/harness-workflow/SKILL.md').is_file(), 'Reinstall with --tool any'),
-             ('checks.json has stop checks', bool(stop_checks(root)), 'List the project checks in docs/harness/checks.json'),
-             ('git pre-commit runs check.py', pre_commit_installed(root), 'Install docs/harness/templates/pre-commit (harness-start does it after you approve)'),
-             ('CI runs check.py', ci_installed(root), 'Add docs/harness/templates/harness-ci.yml to your CI and make it a required check'),
+             ('checks.json has stop checks', bool(stop_checks(root)), 'List the project checks in .claude/harness/checks.json'),
+             ('git pre-commit runs check.py', pre_commit_installed(root), 'Install .claude/harness/templates/pre-commit (harness-start does it after you approve)'),
+             ('CI runs check.py', ci_installed(root), 'Add .claude/harness/templates/harness-ci.yml to your CI and make it a required check'),
              ('a session record exists', has_session(root), 'Run harness-handover at the end of a session')]
     security = secrets([('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md')])
     return {'tool': 'any', 'presence': [{'check': c, 'ok': ok} for c, ok, _ in items], 'security': security, 'other_hooks': [],
             'actions': ([f'Fix {m}' for m in security] + [fix for _, ok, fix in items if not ok])[:3]}
 
 def has_session(root):
-    try: registry = json.loads((root/'docs/harness/registry.json').read_text(encoding='utf-8'))
+    try: registry = json.loads((root/'docs/.records/registry.json').read_text(encoding='utf-8'))
     except (OSError,ValueError): registry = {}
     records = registry.get('artifacts') if isinstance(registry,dict) else None
     return any(isinstance(a,dict) and a.get('kind') == 'session' for a in records or [])
@@ -603,11 +643,11 @@ def audit_antigravity(root, home):
     except OSError: agents = ''
     presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
                  {'check': 'skills in .agents/skills', 'ok': (root/'.agents/skills/harness-workflow/SKILL.md').is_file()},
-                 {'check': 'AGENTS.md has the harness rules', 'ok': 'docs/harness' in agents},
+                 {'check': 'AGENTS.md has the harness rules', 'ok': '.claude/harness' in agents},
                  {'check': 'a session record exists', 'ok': has_session(root)}]
     security = secrets([('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md'), *scopes.items()])
     other = sorted({f'{scope} {event}: {(line.split() or ["?"])[0]}' for scope, event, line, _ in commands
-                    if 'tools/harness/' not in line})
+                    if '.claude/harness/tools/' not in line})
     actions = [f'Fix {m}' for m in security] + [f'Add the {p["check"]} (/harness-start merges hooks.antigravity.json)'
                                                 for p in presence if not p['ok']]
     return {'tool': 'antigravity', 'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
@@ -685,7 +725,7 @@ def audit(root, home=None, tool=None):
                          'ok': any(covers_lean_ctx(s) for s in settings.values())})
     presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
                  {'check': 'deny rule for git --no-verify', 'ok': any('--no-verify' in r for r in rules('deny'))},
-                 {'check': 'ask rule for tools/harness/**', 'ok': any('tools/harness/**' in r for r in rules('ask'))},
+                 {'check': 'ask rule for .claude/harness/tools/**', 'ok': any('.claude/harness/tools/**' in r for r in rules('ask'))},
                  {'check': 'a session record exists', 'ok': has_session(root)}]
     security = []
     for scope, s in settings.items():
@@ -699,7 +739,7 @@ def audit(root, home=None, tool=None):
             security.append(f'{scope}: HARNESS_HOOKS=off is committed for the whole team; use settings.local.json')
     security += secrets([('CLAUDE.md', root/'CLAUDE.md'), ('AGENTS.md', root/'AGENTS.md'), *scopes.items()])
     other = sorted({f'{scope} {event}: {(line.split() or ["?"])[0]}' for scope, event, line in commands
-                    if 'tools/harness/' not in line})
+                    if '.claude/harness/tools/' not in line})
     actions = [f'Fix {m}' for m in security] + [f'Add the {p["check"]} (/harness-start merges settings.harness.json)'
                                                 for p in presence if not p['ok']]
     skills = skill_inventory(root, home)
@@ -707,7 +747,7 @@ def audit(root, home=None, tool=None):
                 for stage, group in WORKFLOW_COMMANDS.items()}
     sources = {}
     for scope, event, line in commands:
-        if 'tools/harness/' in line:
+        if '.claude/harness/tools/' in line:
             sources.setdefault(event, []).append(scope)
     title_scopes = [scope for scope, event, line in commands
                     if event == 'UserPromptSubmit' and 'hooks.py' in line and 'session-title' in line]

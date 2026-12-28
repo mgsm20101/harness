@@ -1,5 +1,21 @@
 # Changelog
-All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/docs/harness/WORKFLOW.md`).
+All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/.claude/harness/WORKFLOW.md`).
+
+## [2.0.0] - 2026-12-29
+Class: major. A clean project folder: the harness lives in the agent folder and `docs/` holds the user's documents.
+### Changed
+- **Paths (breaking).** `docs/harness/` and `tools/harness/` became `.claude/harness/` for Claude Code and `.agents/harness/` for other agents. A project with both has one harness folder, used by both.
+- Records moved to `docs/.records/`, status to `docs/STATUS.md`, bugs to `docs/bugs/`, and the spec, plan and tasks of a feature to `docs/features/`.
+- A new install writes nothing in `docs/`. The registry, lessons and status are created with their first content; a missing registry means no records yet, but a committed one that disappeared is an error.
+- Hook state and update backups moved from `.harness/` and `.harness-update/` into the harness folder, which ignores them in git by itself.
+- Only the chosen agent's hook template is installed. An update covers every agent the harness is installed for, so they stay on one version.
+### Added
+- `--update` moves a 1.x project to this layout in one transaction: a preview of every move and changed line, new files before old ones are removed so hooks keep working, a check afterwards that restores the project if it fails, and `--rollback`.
+- A warning when git ignores the harness folder, because the pre-commit check and CI need it.
+### Upgrade
+- Commit first, run the update, read the preview, then **restart the agent**: an open session may still call the old hook paths.
+- Scripts that build a harness path from pieces are not found automatically. The preview names files that still mention an old path.
+- A script you changed or added in `tools/harness/` stays there and is no longer used by the harness.
 
 ## [1.13.1] - 2026-12-27
 Class: small. The guards also cover lean-ctx tools.

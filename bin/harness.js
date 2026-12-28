@@ -14,6 +14,9 @@ const TOOLS = ['claude', 'codex', 'antigravity', 'any'];
 const SCOPES = ['project', 'user'];
 const HOMES = { claude: '.claude', codex: '.agents', antigravity: path.join('.gemini', 'config'), any: '.agents' };
 const APP = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', any: 'your agent' };
+// The harness lives in one folder per project; a second agent reuses the one that is already there.
+const ENGINES = ['.claude/harness', '.agents/harness'];
+const engineOf = target => ENGINES.find(e => fs.existsSync(path.join(target, e, 'HARNESS-VERSION')));
 const INSTRUCTIONS = { claude: 'CLAUDE.md', codex: 'AGENTS.md', antigravity: 'AGENTS.md', any: 'AGENTS.md' };
 
 function fail(message, code = 1) {
@@ -43,7 +46,7 @@ function parseArgs(argv) {
         '           or ~/.gemini/config/skills (antigravity)\n' +
         '  any:     every other agent that reads AGENTS.md and .agents/skills (Cursor, Copilot, OpenCode, ...)\n' +
         '  update:  chosen automatically when the harness is already there; untouched files are replaced\n' +
-        '           (backed up), files you changed are kept and the new version is staged in .harness-update/\n' +
+        '           (backed up), files you changed are kept and the new version is staged for you to merge; a 1.x project is moved to the 2.x layout\n' +
         'Without options it asks. --dry-run only previews. --yes installs without asking.');
       process.exit(0);
     } else fail(`unknown argument: ${arg}`, 2);
@@ -104,10 +107,11 @@ async function main() {
     }
     if (opts.scope === 'project') opts.target = path.resolve(opts.target || process.cwd());
 
-    const marker = opts.scope === 'project'
-      ? path.join(opts.target, 'docs', 'harness', 'POLICY.md')
+    const skill = opts.scope === 'project'
+      ? path.join(opts.target, opts.tool === 'claude' ? '.claude' : '.agents', 'skills', 'harness-workflow', 'SKILL.md')
       : path.join(opts.target || path.join(os.homedir(), HOMES[opts.tool]), 'skills', 'harness-grill', 'SKILL.md');
-    if (!opts.update && fs.existsSync(marker)) {
+    const oldLayout = opts.scope === 'project' && fs.existsSync(path.join(opts.target, 'docs', 'harness', 'POLICY.md'));
+    if (!opts.update && (oldLayout || fs.existsSync(skill))) {
       opts.update = true;
       console.log('The harness is already installed here: updating it.');
     }
@@ -128,10 +132,12 @@ async function main() {
     if (opts.scope === 'user') {
       console.log(`Next: restart ${APP[opts.tool]} so it loads the new skills.`);
     } else {
-      run(python, [path.join(opts.target, 'tools', 'harness', 'validate.py'), '--root', opts.target]);
-      const what = opts.update ? 'Check docs/harness/CLAUDE.fragment.md for changes and update' : 'Merge docs/harness/CLAUDE.fragment.md into';
-      console.log(`Next: ${what} the project ${INSTRUCTIONS[opts.tool]}, merge any files staged in .harness-update/, then restart ${APP[opts.tool]}.`);
-      if (opts.tool === 'antigravity') console.log('Then run /harness-start in Antigravity to merge docs/harness/hooks.antigravity.json into .agents/hooks.json.');
+      const engine = engineOf(opts.target);
+      run(python, ['-B', path.join(opts.target, engine, 'tools', 'validate.py'), '--root', opts.target]);
+      const what = opts.update ? `Check ${engine}/CLAUDE.fragment.md for changes and update` : `Merge ${engine}/CLAUDE.fragment.md into`;
+      const staged = opts.update ? `, merge any files staged in ${engine}/.state/updates/` : '';
+      console.log(`Next: ${what} the project ${INSTRUCTIONS[opts.tool]}${staged}, then restart ${APP[opts.tool]}.`);
+      if (opts.tool === 'antigravity') console.log(`Then run /harness-start in Antigravity to merge ${engine}/hooks.antigravity.json into .agents/hooks.json.`);
     }
   } finally {
     if (rl) rl.close();

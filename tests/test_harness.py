@@ -14,9 +14,9 @@ def module(name,path):
     spec=importlib.util.spec_from_file_location(name,path)
     mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
 installer=module('installer',BASE/'tools/install.py')
-validator=module('validator',BASE/'payload/tools/harness/validate.py')
-scanner=module('scanner',BASE/'payload/tools/harness/scan.py')
-versioner=module("versioner",BASE/"payload/tools/harness/version.py")
+validator=module('validator',BASE/'payload/.claude/harness/tools/validate.py')
+scanner=module('scanner',BASE/'payload/.claude/harness/tools/scan.py')
+versioner=module("versioner",BASE/"payload/.claude/harness/tools/version.py")
 def snapshot(root):
     return {str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in root.rglob('*') if p.is_file()}
 
@@ -37,7 +37,7 @@ class HarnessTests(unittest.TestCase):
             record('CLOSE-001','closure','accepted',['FEAT-001','EVD-001'],revision='fixture-abc123',decision='accepted')]
         self.save()
     def save(self):
-        p=self.root/'docs/harness/registry.json'; p.parent.mkdir(parents=True,exist_ok=True)
+        p=self.root/'docs/.records/registry.json'; p.parent.mkdir(parents=True,exist_ok=True)
         p.write_text(json.dumps(dict(schema_version=1,artifacts=self.records)),encoding='utf-8')
     def test_preview_no_writes(self):
         installer.install(BASE/'payload',self.root)
@@ -57,7 +57,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(before,snapshot(self.root))
         self.assertEqual([],validator.validate(self.root)[0])
     def test_conflict_aborts_before_writing(self):
-        self.root.mkdir(); p=self.root/'docs/harness/registry.json'; p.parent.mkdir(parents=True)
+        self.root.mkdir(); p=self.root/'.claude/harness/checks.json'; p.parent.mkdir(parents=True)
         p.write_text('existing user content')
         before=snapshot(self.root)
         with self.assertRaises(ValueError): installer.install(BASE/'payload',self.root,True)
@@ -100,10 +100,10 @@ class HarnessTests(unittest.TestCase):
         real=Path(self.temp.name)/'real'; real.mkdir()
         alias=Path(self.temp.name)/'alias'; self.link_or_skip(alias,real)
         self.assertGreater(installer.install(BASE/'payload',alias/'repo',True),0)
-        self.assertTrue((real/'repo/docs/harness/registry.json').is_file())
+        self.assertTrue((real/'repo/.claude/harness/POLICY.md').is_file())
     def test_link_inside_target_refused(self):
         self.root.mkdir(); outside=Path(self.temp.name)/'outside'; outside.mkdir()
-        self.link_or_skip(self.root/'docs',outside)
+        self.link_or_skip(self.root/'.claude',outside)
         with self.assertRaises(ValueError): installer.install(BASE/'payload',self.root,True)
         self.assertEqual([],list(outside.iterdir()))
     def test_skill_frontmatter(self):
@@ -132,7 +132,7 @@ class HarnessTests(unittest.TestCase):
                      fullyIdle=False,executionNum=0,continuationActive=False)
         skipped = self.check_cli('--hook',stdin=json.dumps(event))
         self.assertEqual('',skipped.stdout)
-        self.assertFalse((self.root/'.harness/check-state.json').exists())
+        self.assertFalse((self.root/'.claude/harness/.state/check-state.json').exists())
         event['fullyIdle'] = True
         for number,want in enumerate(('continue','continue','stop','stop')):
             event['executionNum'] = number
@@ -157,7 +157,7 @@ class HarnessTests(unittest.TestCase):
         put('apps/web/package.json',json.dumps({'name':'web','dependencies':{'core':'workspace:*'}}))
         put('.github/workflows/ci.yml','jobs:\n  app:\n    steps:\n      - run: npm test\n        working-directory: apps/web\n')
         before = snapshot(self.root)
-        tool = BASE/'payload/tools/harness/project_profile.py'
+        tool = BASE/'payload/.claude/harness/tools/project_profile.py'
         def detect(root,*args):
             result = subprocess.run([sys.executable,'-B',str(tool),'--root',str(root),*args],
                                     capture_output=True,text=True,check=True,timeout=30)
@@ -206,7 +206,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(before,snapshot(self.root))
         self.assertEqual(['docs/specs/record.md'],report['missing'][0]['candidates'])
         self.assertIn('docs/new-spec.md',report['unregistered'])
-        self.assertNotIn('docs/harness/registry.json',report['unregistered'])
+        self.assertNotIn('docs/.records/registry.json',report['unregistered'])
     def test_scan_git_changes_and_stale(self):
         if not shutil.which('git'): self.skipTest('git not installed')
         self.seed()
@@ -225,7 +225,7 @@ class HarnessTests(unittest.TestCase):
     def test_guides_cover_every_command(self):
         skills={p.parent.name for p in (BASE/'payload/.claude/skills').glob('*/SKILL.md')}
         for name in ('GUIDE.en.md','GUIDE.ar.md'):
-            text=(BASE/'payload/docs/harness'/name).read_text(encoding='utf-8')
+            text=(BASE/'payload/.claude/harness'/name).read_text(encoding='utf-8')
             missing=[s for s in skills if '/'+s not in text]
             self.assertEqual([],missing,f'{name} does not mention {missing}')
     def test_m5_preview_reports_every_conflict_without_writes(self):
@@ -269,7 +269,7 @@ class HarnessTests(unittest.TestCase):
         custom.write_text('upstream change')
         (source/'new.md').write_text('added')
         self.assertEqual(2,installer.install(source,self.root,True,update=True))
-        journal = next((self.root/'.harness-update').iterdir())
+        journal = next((self.root/'.claude/harness/.state/updates').iterdir())
         self.assertEqual(0,installer.install(source,self.root,True,update=True))
         before = snapshot(self.root)
         self.assertEqual(2,installer.rollback(self.root,journal.name))
@@ -288,35 +288,35 @@ class HarnessTests(unittest.TestCase):
     def test_update_replaces_untouched_keeps_changed(self):
         from unittest import mock
         installer.install(BASE/'payload',self.root,True)
-        h=self.root/'docs/harness'
+        h=self.root/'.claude/harness'
         old=b'old harness policy\n'
         (h/'POLICY.md').write_bytes(old)                      # an older, untouched harness version
         (h/'WORKFLOW.md').write_text('project edits\n',encoding='utf-8')  # changed by the project
-        (h/'registry.json').write_text('{"project":"data"}',encoding='utf-8')
-        (h/'GUIDE.en.md').write_bytes((BASE/'payload/docs/harness/GUIDE.en.md').read_bytes().replace(b'\n',b'\r\n'))  # CRLF copy
+        (h/'checks.json').write_text('{"project":"data"}',encoding='utf-8')
+        (h/'GUIDE.en.md').write_bytes((BASE/'payload/.claude/harness/GUIDE.en.md').read_bytes().replace(b'\n',b'\r\n'))  # CRLF copy
         (self.root/'.claude/skills/harness-bug/SKILL.md').unlink()
         with self.assertRaises(ValueError) as ctx: installer.install(BASE/'payload',self.root,True)
         self.assertIn('--update',str(ctx.exception))
-        known={'docs/harness/POLICY.md':{installer.digest(old)}}
+        known={'.claude/harness/POLICY.md':{installer.digest(old)}}
         with mock.patch.object(installer,'load_known',return_value=known):
             before=snapshot(self.root)
             installer.install(BASE/'payload',self.root,False,update=True)
             self.assertEqual(before,snapshot(self.root))       # preview writes nothing
             installer.install(BASE/'payload',self.root,True,update=True)
         current=lambda rel:(BASE/'payload'/rel).read_bytes()
-        self.assertEqual(current('docs/harness/POLICY.md'),(h/'POLICY.md').read_bytes())
+        self.assertEqual(current('.claude/harness/POLICY.md'),(h/'POLICY.md').read_bytes())
         self.assertEqual('project edits\n',(h/'WORKFLOW.md').read_text(encoding='utf-8'))
-        self.assertEqual('{"project":"data"}',(h/'registry.json').read_text(encoding='utf-8'))
+        self.assertEqual('{"project":"data"}',(h/'checks.json').read_text(encoding='utf-8'))
         self.assertIn(b'\r\n',(h/'GUIDE.en.md').read_bytes())  # same content, left alone
         self.assertTrue((self.root/'.claude/skills/harness-bug/SKILL.md').is_file())
-        staging=next((self.root/'.harness-update').iterdir())
-        self.assertEqual(old,(staging/'backup/docs/harness/POLICY.md').read_bytes())
-        self.assertEqual(current('docs/harness/WORKFLOW.md'),(staging/'new/docs/harness/WORKFLOW.md').read_bytes())
-        self.assertIn('docs/harness/WORKFLOW.md',(staging/'README.md').read_text(encoding='utf-8'))
-        self.assertFalse((staging/'new/docs/harness/registry.json').exists())
+        staging=next((self.root/'.claude/harness/.state/updates').iterdir())
+        self.assertEqual(old,(staging/'backup/.claude/harness/POLICY.md').read_bytes())
+        self.assertEqual(current('.claude/harness/WORKFLOW.md'),(staging/'new/.claude/harness/WORKFLOW.md').read_bytes())
+        self.assertIn('.claude/harness/WORKFLOW.md',(staging/'README.md').read_text(encoding='utf-8'))
+        self.assertFalse((staging/'new/.claude/harness/checks.json').exists())
         with mock.patch.object(installer,'load_known',return_value=known):
             self.assertEqual(0,installer.install(BASE/'payload',self.root,True,update=True))
-        self.assertEqual(1,len(list((self.root/'.harness-update').iterdir())))  # nothing staged twice
+        self.assertEqual(1,len(list((self.root/'.claude/harness/.state/updates').iterdir())))  # nothing staged twice
     def test_known_hashes_cover_current_payload(self):
         known=installer.load_known(BASE/'payload')
         for p in (BASE/'payload').rglob('*'):
@@ -332,7 +332,7 @@ class HarnessTests(unittest.TestCase):
     def test_codex_project_install(self):
         installer.install(BASE/'payload',self.root,True,'codex','project')
         self.assertTrue((self.root/'.agents/skills/harness-release/SKILL.md').is_file())
-        self.assertTrue((self.root/'tools/harness/validate.py').is_file())
+        self.assertTrue((self.root/'.agents/harness/tools/validate.py').is_file())
         self.assertFalse((self.root/'.claude').exists())
     def test_antigravity_project_install(self):
         installer.install(BASE/'payload',self.root,True,'antigravity','project')
@@ -351,16 +351,16 @@ class HarnessTests(unittest.TestCase):
         workflow=(self.root/'.agents/skills/harness-workflow/SKILL.md').read_text(encoding='utf-8')
         self.assertNotIn('.claude/skills/',workflow)
         self.assertEqual(0,installer.install(BASE/'payload',self.root,True,'antigravity','project',update=True))
-        self.assertFalse((self.root/'.harness-update').exists())  # transformed files are known, nothing staged
+        self.assertFalse((self.root/'.agents/harness/.state/updates').exists())  # transformed files are known, nothing staged
         with self.assertRaises(ValueError): installer.antigravity_agent('---\nname: x\ntools: Read, Teleport\n---\nbody\n')
     def test_any_agent_install(self):
         installer.install(BASE/'payload',self.root,True,'any','project')
         self.assertTrue((self.root/'.agents/skills/harness-workflow/SKILL.md').is_file())
-        self.assertTrue((self.root/'docs/harness/AGENTS-COMPAT.md').is_file())
+        self.assertTrue((self.root/'.agents/harness/AGENTS-COMPAT.md').is_file())
         self.assertFalse((self.root/'.claude').exists()); self.assertFalse((self.root/'.agents/agents').exists())
         for p in (self.root/'.agents').rglob('SKILL.md'): self.assertNotIn('.claude/skills/',p.read_text(encoding='utf-8'))
         installer.install(BASE/'payload',self.root,True,'any','project',update=True)
-        self.assertFalse((self.root/'.harness-update').exists())
+        self.assertFalse((self.root/'.agents/harness/.state/updates').exists())
         installer.install(BASE/'payload',self.root/'home',True,'any','user')
         self.assertTrue((self.root/'home/skills/harness-grill/SKILL.md').is_file())
         with self.assertRaisesRegex(ValueError,'"any"'): installer.install(BASE/'payload',self.root,False,'cursor','project')
@@ -370,14 +370,14 @@ class HarnessTests(unittest.TestCase):
             fields=dict(l.split(': ',1) for l in head.strip().splitlines())
             self.assertEqual(p.parent.name,fields['name']); self.assertRegex(fields['name'],r'^[a-z0-9]+(-[a-z0-9]+)*$')
             self.assertLessEqual(len(fields['name']),64); self.assertTrue(0<len(fields['description'])<=1024)
-        self.assertLess((BASE/'payload/docs/harness/CLAUDE.fragment.md').stat().st_size,8192)
+        self.assertLess((BASE/'payload/.claude/harness/CLAUDE.fragment.md').stat().st_size,8192)
     def test_antigravity_user_scope(self):
         home=self.root/'.gemini/config'
         installer.install(BASE/'payload',home,True,'antigravity','user')
         self.assertEqual(sorted(installer.PORTABLE_SKILLS),sorted(p.name for p in (home/'skills').iterdir()))
         self.assertEqual('.gemini/config',installer.USER_HOME['antigravity'])
     def test_antigravity_hooks_template(self):
-        data=json.loads((BASE/'payload/docs/harness/hooks.antigravity.json').read_text(encoding='utf-8'))
+        data=json.loads((BASE/'payload/.claude/harness/hooks.antigravity.json').read_text(encoding='utf-8'))
         self.assertEqual({'harness-guard','harness-session','harness-checks'},set(data))
         guard=data['harness-guard']['PreToolUse'][0]
         self.assertEqual({'edit_file','write_file','run_command'},set(guard['matcher'].split('|')))
@@ -391,8 +391,8 @@ class HarnessTests(unittest.TestCase):
                         self.assertEqual('command',h['type']); self.assertIsInstance(h['command'],str)
                         self.assertTrue(0<h['timeout']<=900)
     def test_protected_matches_ask_rules(self):
-        hooks_mod=module('hooks_p',BASE/'payload/tools/harness/hooks.py')
-        settings=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        hooks_mod=module('hooks_p',BASE/'payload/.claude/harness/tools/hooks.py')
+        settings=json.loads((BASE/'payload/.claude/harness/settings.harness.json').read_text(encoding='utf-8'))
         ask={r[len('Edit(/'):-1] for r in settings['permissions']['ask'] if r.startswith('Edit(')}
         self.assertEqual(ask|{'.agents/hooks.json'},set(hooks_mod.PROTECTED))
     def test_user_scope_installs_portable_skills_only(self):
@@ -411,7 +411,7 @@ class HarnessTests(unittest.TestCase):
         grill=(skills/'harness-grill/SKILL.md').read_text(encoding='utf-8')
         for marker in ('AskUserQuestion','multiSelect','(Recommended)','numbered options'):
             self.assertIn(marker,grill)
-        self.assertTrue((BASE/'payload/docs/harness/templates/plan-review.md').is_file())
+        self.assertTrue((BASE/'payload/.claude/harness/templates/plan-review.md').is_file())
         for agent in ('harness-planner','harness-critic'):
             self.assertIn('content:',(BASE/'payload/.claude/agents'/f'{agent}.md').read_text(encoding='utf-8'))
     def test_portable_skills_exist(self):
@@ -732,14 +732,14 @@ class Integration(unittest.TestCase):
         self.assertEqual(f'## [{version}]',next(l for l in changelog.splitlines() if l.startswith('## [')).split(' - ')[0])
         major_minor='.'.join(version.split('.')[:2])
         for guide in ('GUIDE.en.md','GUIDE.ar.md'):
-            self.assertIn(major_minor,(BASE/'payload/docs/harness'/guide).read_text(encoding='utf-8').splitlines()[1])
+            self.assertIn(major_minor,(BASE/'payload/.claude/harness'/guide).read_text(encoding='utf-8').splitlines()[1])
         self.assertEqual(version,json.loads((BASE/'package.json').read_text(encoding='utf-8'))['version'])
-        self.assertEqual(version,(BASE/'payload/docs/harness/HARNESS-VERSION').read_text(encoding='utf-8').strip())
+        self.assertEqual(version,(BASE/'payload/.claude/harness/HARNESS-VERSION').read_text(encoding='utf-8').strip())
     def checks(self,*checks):
-        p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True,exist_ok=True)
+        p=self.root/'.claude/harness/checks.json'; p.parent.mkdir(parents=True,exist_ok=True)
         p.write_text(json.dumps({'checks':list(checks)}),encoding='utf-8')
     def check_cli(self,*args,stdin=''):
-        return subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--root',str(self.root),*args],
+        return subprocess.run([sys.executable,str(BASE/'payload/.claude/harness/tools/check.py'),'--root',str(self.root),*args],
                               input=stdin,capture_output=True,text=True,timeout=120)
     def py_check(self,name,code,**kw):
         return dict(name=name,command=[sys.executable,'-c',code],**kw)
@@ -761,7 +761,7 @@ class Integration(unittest.TestCase):
 
     def test_m2_strict_declared_exception(self):
         self.checks()
-        config = self.root/'docs/harness/checks.json'
+        config = self.root/'.claude/harness/checks.json'
         config.write_text(json.dumps({'checks': [], 'strict_exception': {'reason':'docs only'}}))
         self.assertEqual(1,self.check_cli('--strict').returncode)
         config.write_text(json.dumps({'checks': [], 'strict_exception': {
@@ -818,9 +818,9 @@ class Integration(unittest.TestCase):
         self.assertIn('attempt 1 of 3',again.stderr)
         self.checks(self.py_check('ok','print(1)',on=['stop']))
         self.assertEqual(0,self.check_cli('--hook',stdin='{}').returncode)
-        self.assertEqual(0,json.loads((self.root/'.harness/check-state.json').read_text(encoding='utf-8'))['failures'])
+        self.assertEqual(0,json.loads((self.root/'.claude/harness/.state/check-state.json').read_text(encoding='utf-8'))['failures'])
     def lessons(self,*rows,columns=validator.LESSON_COLUMNS):
-        p=self.root/'docs/harness/LESSONS.md'; p.parent.mkdir(parents=True,exist_ok=True)
+        p=self.root/'docs/.records/LESSONS.md'; p.parent.mkdir(parents=True,exist_ok=True)
         head='# Lessons learned\n\n| '+' | '.join(columns)+' |\n'+'|---'*len(columns)+'|\n'
         p.write_text(head+''.join(r+'\n' for r in rows),encoding='utf-8')
     def test_lessons_and_checks_validated(self):
@@ -835,7 +835,7 @@ class Integration(unittest.TestCase):
         self.assertTrue(any('needs name and command' in e for e in validator.validate(self.root)[0]))
         self.checks(self.py_check('x','',on=['always']))
         self.assertTrue(any('stop and/or manual' in e for e in validator.validate(self.root)[0]))
-        self.checks(); p=self.root/'docs/harness/checks.json'
+        self.checks(); p=self.root/'.claude/harness/checks.json'
         p.write_text(json.dumps({'checks':[],'guard':{'exempt':'tests/**'}}),encoding='utf-8')
         self.assertTrue(any('guard.exempt' in e for e in validator.validate(self.root)[0]))
     def test_lessons_status_and_seen(self):
@@ -848,7 +848,7 @@ class Integration(unittest.TestCase):
         for text in ('Status must be','Seen must be','mixed table: fill Status, Seen in'): self.assertIn(text,errors)
     def test_m6_lessons_current_columns(self):
         current=validator.LESSON_COLUMNS_V3
-        header=(BASE/'payload/docs/harness/LESSONS.md').read_text(encoding='utf-8')
+        header=(BASE/'payload/.claude/harness/templates/lessons.md').read_text(encoding='utf-8')
         self.assertIn('| '+' | '.join(current)+' |',header)
         self.seed()
         self.lessons('| L-001 | 2026-12-12 | w | r | src/** | check | BUG-001 | rule | 2 | 2026-12-12 | pending |',columns=current)
@@ -861,7 +861,7 @@ class Integration(unittest.TestCase):
     def test_starter_files_are_valid(self):
         installer.install(BASE/'payload',self.root,True)
         self.assertEqual([],validator.validate(self.root)[0])
-        settings=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        settings=json.loads((BASE/'payload/.claude/harness/settings.harness.json').read_text(encoding='utf-8'))
         self.assertTrue({'allow','ask','deny'}<=set(settings['permissions']))
         self.assertIn('Bash(git push --force *)',settings['permissions']['deny'])
         hook=settings['hooks']['Stop'][0]['hooks'][0]
@@ -872,14 +872,15 @@ class Integration(unittest.TestCase):
         for event,word,timeout in (('PreToolUse','guard',10),('SessionStart','session-start',15),('PreCompact','precompact',15)):
             for entry in hooks[event]:
                 h=entry['hooks'][0]; self.assertEqual(word,h['args'][1]); self.assertEqual(timeout,h['timeout'])
-        self.assertIn('Edit(/tools/harness/**)',settings['permissions']['ask'])
+        self.assertIn('Edit(/.claude/harness/tools/**)',settings['permissions']['ask'])
         self.assertIn('Bash(git commit *--no-verify*)',settings['permissions']['deny'])
-        self.assertTrue({'docs/harness/LESSONS.md','docs/harness/checks.json'}<=installer.PROJECT_DATA)
+        self.assertEqual({'.claude/harness/checks.json'},installer.PROJECT_DATA)
+        self.assertFalse((self.root/'docs').exists())
     def test_m6_repeat_updates_one_local_hint(self):
         self.seed()
-        path = self.root/'docs/harness/LESSONS.md'
-        shutil.copy(BASE/'payload/docs/harness/LESSONS.md',path)
-        tool = BASE/'payload/tools/harness/learn.py'
+        path = self.root/'docs/.records/LESSONS.md'
+        shutil.copy(BASE/'payload/.claude/harness/templates/lessons.md',path)
+        tool = BASE/'payload/.claude/harness/tools/learn.py'
         def record(source, day, *extra):
             return subprocess.run([sys.executable,'-B',str(tool),'--root',str(self.root),
                 '--scope','src/**','--rule','Run contract tests','--what','Contract broke',
@@ -894,7 +895,7 @@ class Integration(unittest.TestCase):
         self.assertEqual(1,len(rules))
         self.assertIn('BUG-001, BUG-002 | hint | 2 | 2026-12-12 | pending',rules[0])
         self.assertEqual([],validator.check_lessons(self.root))
-        self.assertFalse((self.root/'.harness').exists())
+        self.assertFalse((self.root/'.claude/harness/.state').exists())
         with self.assertRaises(subprocess.CalledProcessError):
             record('BUG-002','2026-12-12','--outcome','effective','--result-evidence','EVD-999','--apply')
         record('BUG-002','2026-12-12','--outcome','effective','--result-evidence','EVD-001','--apply')
@@ -902,7 +903,7 @@ class Integration(unittest.TestCase):
 
     def test_m6_evals_counts_unavailable_and_matches_conditions(self):
         self.seed()
-        folder=self.root/'docs/harness/evals'
+        folder=self.root/'docs/.records/evals'
         folder.mkdir()
         def record(name,version,result,route='fast',ms=100):
             (folder/f'{name}.md').write_text(f'- harness: {version}\n- tool: claude\n- model: same\n'
@@ -911,7 +912,7 @@ class Integration(unittest.TestCase):
         record('new','m6','fail',ms=80)
         record('skip','m6','unavailable',ms=0)
         record('other','m6','pass',route='strict',ms=20)
-        result=subprocess.run([sys.executable,'-B',str(BASE/'payload/tools/harness/evals.py'),
+        result=subprocess.run([sys.executable,'-B',str(BASE/'payload/.claude/harness/tools/evals.py'),
                                '--root',str(self.root),'--json','--compare','m0','m6'],
                               capture_output=True,text=True,check=True)
         data=json.loads(result.stdout)
@@ -924,11 +925,11 @@ class Integration(unittest.TestCase):
         self.assertEqual(1,len(data['comparison']['candidate_only']))
 
     def test_evals_summary(self):
-        folder=self.root/'docs/harness/evals'; folder.mkdir(parents=True)
+        folder=self.root/'docs/.records/evals'; folder.mkdir(parents=True)
         for i,(v,s,r) in enumerate([('1.8.0','A','fail'),('1.9.0','A','pass'),('1.9.0','B','partial'),('1.9.0','B','pass')]):
             (folder/f'EVAL-{i}.md').write_text(f'# Eval run\n- harness: {v}\n- scenario: {s}\n- result: {r}\n',encoding='utf-8')
         (folder/'EVAL-bad.md').write_text('- harness: 1.9.0\n- result: maybe\n',encoding='utf-8')
-        evals=module('evals',BASE/'payload/tools/harness/evals.py')
+        evals=module('evals',BASE/'payload/.claude/harness/tools/evals.py')
         runs,problems=evals.read_runs(self.root)
         self.assertEqual(4,len(runs)); self.assertEqual(1,len(problems))
         self.assertEqual({'runs':3,'rate':0.833},evals.rates(runs,'harness')['1.9.0'])
@@ -954,11 +955,11 @@ class Integration(unittest.TestCase):
             if p.is_file() and '.git' not in p.parts and '__pycache__' not in p.parts:
                 self.assertNotIn(b'\r\n',p.read_bytes(),f'CRLF in {p.relative_to(BASE)}')
 
-HOOKS=BASE/'payload/tools/harness/hooks.py'
+HOOKS=BASE/'payload/.claude/harness/tools/hooks.py'
 hooks=module('hooks',HOOKS)
 
 class HookTests(unittest.TestCase):
-    """tools/harness/hooks.py and validate.py --audit."""
+    """.claude/harness/tools/hooks.py and validate.py --audit."""
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name).resolve()/'proj'; self.root.mkdir()
@@ -1003,7 +1004,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(0,self.lean('ctx_refactor',{'action':'references','path':'src/z.py'}).returncode)
         self.assertEqual(0,self.lean('ctx_patch',{'path':'README.md'}).returncode)
         # An ack sent through ctx_shell counts for ctx_patch.
-        self.assertEqual(0,self.lean('ctx_shell',{'command':'python tools/harness/hooks.py ack src/k.py'},'ack').returncode)
+        self.assertEqual(0,self.lean('ctx_shell',{'command':'python .claude/harness/tools/hooks.py ack src/k.py'},'ack').returncode)
         self.assertEqual(0,self.lean('ctx_patch',{'path':'src/k.py'},'ack').returncode)
     def test_lean_ctx_batch_is_one_block(self):
         names=[f'src/f{i:02}.py' for i in range(20)]
@@ -1014,19 +1015,19 @@ class HookTests(unittest.TestCase):
         self.assertEqual(0,self.lean('ctx_patch',batch).returncode)
         self.assertEqual(2,self.lean('ctx_patch',{'ops':[{'path':names[0]},{'path':'src/new.py'}]}).returncode)
     def test_lean_ctx_protected_files_and_planning(self):
-        r=self.lean('ctx_patch',{'path':'docs/harness/checks.json'}); out=json.loads(r.stdout)['hookSpecificOutput']
+        r=self.lean('ctx_patch',{'path':'.claude/harness/checks.json'}); out=json.loads(r.stdout)['hookSpecificOutput']
         self.assertEqual((0,'ask','PreToolUse'),(r.returncode,out['permissionDecision'],out['hookEventName']))
-        mixed={'ops':[{'path':'tools/harness/hooks.py'},{'path':'src/a.py'}]}
+        mixed={'ops':[{'path':'.claude/harness/tools/hooks.py'},{'path':'src/a.py'}]}
         blocked=self.lean('ctx_patch',mixed)
         self.assertEqual((2,b''),(blocked.returncode,blocked.stdout))
         self.assertIn('"ask"',self.lean('ctx_patch',mixed).stdout.decode())
-        self.assertEqual(b'',self.edit('docs/harness/checks.json').stdout)  # native tools keep the ask rules
+        self.assertEqual(b'',self.edit('.claude/harness/checks.json').stdout)  # native tools keep the ask rules
         plan={'permission_mode':'plan'}; outside=str(self.root.parent/'plan.md')
         self.assertEqual(2,self.lean('ctx_patch',{'path':'README.md'},**plan).returncode)
         self.assertEqual(0,self.lean('ctx_patch',{'path':outside},**plan).returncode)
         self.assertEqual(2,self.lean('ctx_patch',{'ops':[{'path':outside},{'path':'README.md'}]},**plan).returncode)
     def test_lean_ctx_matcher_and_audit(self):
-        harness=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        harness=json.loads((BASE/'payload/.claude/harness/settings.harness.json').read_text(encoding='utf-8'))
         matcher=harness['hooks']['PreToolUse'][2]['matcher']
         for tool in ('ctx_patch','ctx_edit','ctx_refactor','ctx_shell','shell','ctx_execute','ctx_call'):
             self.assertRegex(f'mcp__lean-ctx__{tool}',f'^{matcher}$')
@@ -1063,7 +1064,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(0,self.edit('src/b.py').returncode)  # b was listed again in z's set
     def test_gate_skips_and_keys(self):
         self.write('tests/helpers.py'); self.write('src/tests/x.py')
-        for path in ('README.md','docs/harness/x.py','tests/helpers.py','src/tests/x.py','src/a.test.ts','dist/app.js'):
+        for path in ('README.md','docs/.records/x.py','tests/helpers.py','src/tests/x.py','src/a.test.ts','dist/app.js'):
             self.assertEqual(0,self.edit(path).returncode,path)
         outside=self.run_hook('guard',{'session_id':'s1','tool_name':'Edit','tool_input':{'file_path':str(Path(self.temp.name)/'other.py')}})
         self.assertEqual(0,outside.returncode)
@@ -1082,21 +1083,21 @@ class HookTests(unittest.TestCase):
         self.assertEqual(2,nb.returncode)
         sub=self.run_hook('guard',{'tool_name':'MultiEdit','agent_id':'x','tool_input':{'file_path':str(self.root/'m.py')}})
         self.assertEqual(2,sub.returncode); self.assertIn('your delegated brief',self.err(sub))
-        state=json.loads((self.root/'.harness/guard-state.json').read_text(encoding='utf-8'))
+        state=json.loads((self.root/'.claude/harness/.state/guard-state.json').read_text(encoding='utf-8'))
         self.assertIn('_nosession',state['sessions'])
     def test_gate_profiles_and_failure_handling(self):
         self.assertEqual(0,self.edit('a.py',HARNESS_HOOKS='off').returncode)
         self.assertEqual(0,self.bash('git commit --no-verify',HARNESS_HOOKS='off').returncode)
-        (self.root/'docs/harness').mkdir(parents=True)
-        (self.root/'docs/harness/checks.json').write_text(json.dumps({'checks':[],'guard':{'exempt':['**']}}),encoding='utf-8')
+        (self.root/'.claude/harness').mkdir(parents=True)
+        (self.root/'.claude/harness/checks.json').write_text(json.dumps({'checks':[],'guard':{'exempt':['**']}}),encoding='utf-8')
         self.assertEqual(0,self.edit('src/deep/a.py').returncode)
         self.assertEqual(2,self.bash('git commit --no-verify').returncode)
-        (self.root/'docs/harness/checks.json').unlink()
-        (self.root/'.harness').mkdir(exist_ok=True); (self.root/'.harness/guard-state.json').write_text('{not json',encoding='utf-8')
+        (self.root/'.claude/harness/checks.json').unlink()
+        (self.root/'.claude/harness/.state').mkdir(parents=True,exist_ok=True); (self.root/'.claude/harness/.state/guard-state.json').write_text('{not json',encoding='utf-8')
         self.assertEqual(2,self.edit('a.py').returncode)  # a corrupt state starts fresh, no crash
-        (self.root/'.harness/guard-state.lock').write_text('',encoding='utf-8')  # held by another process
+        (self.root/'.claude/harness/.state/guard-state.lock').write_text('',encoding='utf-8')  # held by another process
         self.assertEqual(0,self.edit('b.py').returncode)  # cannot record: fail open
-        (self.root/'.harness/guard-state.lock').unlink()
+        (self.root/'.claude/harness/.state/guard-state.lock').unlink()
         broken=self.run_hook('guard',{'tool_name':'Edit','tool_input':[1]})
         self.assertEqual(0,broken.returncode); self.assertIn('unexpected error',self.err(broken))
     def test_git_bypass_detection(self):
@@ -1112,27 +1113,27 @@ class HookTests(unittest.TestCase):
         r=self.bash('git commit -m "unbalanced'); self.assertEqual(0,r.returncode); self.assertIn('not checked',self.err(r))
     def test_ack_records_files_for_the_session(self):
         self.write('src/a.py'); (self.root/'pkg').mkdir()
-        self.assertEqual(0,self.bash('python tools/harness/hooks.py ack src/a.py src\\b.py').returncode)
+        self.assertEqual(0,self.bash('python .claude/harness/tools/hooks.py ack src/a.py src\\b.py').returncode)
         self.assertEqual(0,self.edit('src/a.py').returncode)
         self.assertEqual(0,self.edit('src/b.py').returncode)
         self.assertEqual(2,self.edit('src/a.py',sid='s2').returncode)
-        self.bash('py tools/harness/hooks.py ack pkg "src/*.py" ../out.py src/c.py')
+        self.bash('py .claude/harness/tools/hooks.py ack pkg "src/*.py" ../out.py src/c.py')
         self.assertEqual(0,self.edit('src/c.py').returncode)
         self.assertEqual(2,self.edit('pkg/x.py').returncode)
         cli=subprocess.run([sys.executable,str(HOOKS),'ack','pkg','src/*.py','../out.py','src/d.py'],capture_output=True,
                            text=True,encoding='utf-8',env=self.env(),cwd=self.root,timeout=60)
         self.assertEqual(1,cli.returncode)
         for text in ('acknowledged: src/d.py','a folder','glob characters','outside the project'): self.assertIn(text,cli.stdout)
-        self.assertEqual(['x.py','src\\b.py'],hooks.ack_args('py tools\\harness\\hooks.py ack x.py "src\\b.py"'))
-        self.assertEqual(['x.py'],hooks.ack_args('python3 ./tools/harness/hooks.py ack x.py'))
-        self.assertEqual([],hooks.ack_args('echo "python tools/harness/hooks.py ack x.py"'))
+        self.assertEqual(['x.py','src\\b.py'],hooks.ack_args('py .claude\\harness\\tools\\hooks.py ack x.py "src\\b.py"'))
+        self.assertEqual(['x.py'],hooks.ack_args('python3 ./.claude/harness/tools/hooks.py ack x.py'))
+        self.assertEqual([],hooks.ack_args('echo "python .claude/harness/tools/hooks.py ack x.py"'))
     def test_concurrent_acks_both_survive(self):
-        event=lambda f,s: json.dumps({'session_id':s,'tool_name':'Bash','tool_input':{'command':f'python tools/harness/hooks.py ack {f}'}})
+        event=lambda f,s: json.dumps({'session_id':s,'tool_name':'Bash','tool_input':{'command':f'python .claude/harness/tools/hooks.py ack {f}'}})
         procs=[subprocess.Popen([sys.executable,str(HOOKS),'guard'],stdin=subprocess.PIPE,env=self.env()) for _ in range(2)]
         for proc,f in zip(procs,('one.py','two.py')):  # feed both before waiting, so they race for the lock
             proc.stdin.write(event(f,'s1').encode()); proc.stdin.close()
         for proc in procs: self.assertEqual(0,proc.wait(timeout=60))
-        keys=json.loads((self.root/'.harness/guard-state.json').read_text(encoding='utf-8'))['sessions']['s1']['keys']
+        keys=json.loads((self.root/'.claude/harness/.state/guard-state.json').read_text(encoding='utf-8'))['sessions']['s1']['keys']
         self.assertEqual(['one.py','two.py'],sorted(keys))
     def test_git_paths_for_subfolder_project_and_large_sets(self):
         repo=self.root; self.root=repo/'app'; self.root.mkdir()
@@ -1148,7 +1149,7 @@ class HookTests(unittest.TestCase):
         unlisted=next(k for k in hooks.changed_files(self.root) if k not in listed and k.endswith('.py'))
         self.assertEqual(2,self.edit(unlisted,sid='s9').returncode)
     def registry(self,*records):
-        p=self.root/'docs/harness/registry.json'; p.parent.mkdir(parents=True,exist_ok=True)
+        p=self.root/'docs/.records/registry.json'; p.parent.mkdir(parents=True,exist_ok=True)
         p.write_text(json.dumps({'schema_version':1,'artifacts':list(records)}),encoding='utf-8')
     def test_m6_hooks_load_heavy_modules_only_when_needed(self):
         code='import sys; before=set(sys.modules); import hooks; print(sorted({"subprocess","tempfile","hashlib"}&(set(sys.modules)-before)))'
@@ -1158,7 +1159,7 @@ class HookTests(unittest.TestCase):
         self.write('docs/session.md','## Next exact action\nold next action')
         self.write('docs/adr.md','## Decision\nold approach')
         self.write('docs/evidence.md','passes')
-        self.write('docs/harness/PROJECT-MAP.md','old map')
+        self.write('docs/.records/PROJECT-MAP.md','old map')
         self.write('price.py','old code')
         records = [
             dict(id='SES-001',kind='session',path='docs/session.md',session_id='s1',
@@ -1175,7 +1176,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(0,self.run_hook('precompact',{'session_id':'other'},HARNESS_FOCUSED_CONTEXT='1').returncode)
         self.write('docs/session.md','## Next exact action\nverify new behavior\n## Constraints\nread only')
         self.write('docs/adr.md','## Decision\nuse the new approach')
-        self.write('docs/harness/PROJECT-MAP.md','updated map')
+        self.write('docs/.records/PROJECT-MAP.md','updated map')
         self.write('price.py','new code')
         records[-1]['revision'] = validator.snapshot(self.root)
         self.registry(*records)
@@ -1198,8 +1199,8 @@ class HookTests(unittest.TestCase):
             self.write(f'docs/{ident}.md',f'# Session\n\n## Next exact action and required context\n{action}\n')
         self.registry(*[dict(id=i,kind='session',path=f'docs/{i}.md',status='recorded',owner='t',updated='2026-12-12',links=[])
                         for i in ('SES-001','SES-002')])
-        self.write('docs/harness/runs/DOC-001/run.md','# Run\n## Resume\nreview stage next\n')
-        (self.root/'.harness').mkdir(exist_ok=True); (self.root/'.harness/check-state.json').write_text('{"failures": 2}',encoding='utf-8')
+        self.write('docs/.records/runs/DOC-001/run.md','# Run\n## Resume\nreview stage next\n')
+        (self.root/'.claude/harness/.state').mkdir(parents=True,exist_ok=True); (self.root/'.claude/harness/.state/check-state.json').write_text('{"failures": 2}',encoding='utf-8')
         out=self.run_hook('session-start',{'session_id':'s1','source':'startup'})
         self.assertEqual(0,out.returncode)
         context=json.loads(out.stdout.decode('utf-8'))['hookSpecificOutput']['additionalContext']
@@ -1211,8 +1212,8 @@ class HookTests(unittest.TestCase):
         self.assertIn('Before compaction',same); self.assertNotIn('Before compaction',other)
     def test_session_start_lessons_by_scope(self):
         self.git_init(); self.write('src/x.py')
-        head=(BASE/'payload/docs/harness/LESSONS.md').read_text(encoding='utf-8')
-        self.write('docs/harness/LESSONS.md',head+'| L-001 | d | w | Run tests after src edits | src/** | check | B | rule | 1 |\n'
+        head=(BASE/'payload/.claude/harness/templates/lessons.md').read_text(encoding='utf-8')
+        self.write('docs/.records/LESSONS.md',head+'| L-001 | d | w | Run tests after src edits | src/** | check | B | rule | 1 |\n'
                    '| L-002 | d | w | Hint only | src/** | none | B | hint | 1 |\n'
                    '| L-003 | d | w | Not matched | lib/** | none | B | rule | 1 |\n'
                    '| L-004 | d | w | Old rule | src/** | none | B | superseded | 1 |\n')
@@ -1222,17 +1223,17 @@ class HookTests(unittest.TestCase):
         self.assertTrue(hooks.glob_match('src/**','src/deep/x.py'))
     def audit(self,*args):
         home=Path(self.temp.name)/'home'; home.mkdir(exist_ok=True)
-        return subprocess.run([sys.executable,str(BASE/'payload/tools/harness/validate.py'),'--root',str(self.root),'--audit',
+        return subprocess.run([sys.executable,str(BASE/'payload/.claude/harness/tools/validate.py'),'--root',str(self.root),'--audit',
                                '--home',str(home),*args],capture_output=True,text=True,encoding='utf-8',timeout=60)
     def settings(self,name,data):
         p=self.root/'.claude'/name; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(json.dumps(data),encoding='utf-8')
     def test_audit(self):
         r=self.audit()
         self.assertEqual(0,r.returncode); self.assertIn('MISS PreToolUse hook',r.stdout); self.assertIn('Top actions',r.stdout)
-        harness=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        harness=json.loads((BASE/'payload/.claude/harness/settings.harness.json').read_text(encoding='utf-8'))
         harness['hooks']['PostToolUse']=[{'hooks':[{'type':'command','command':'lint-runner'}]}]
         self.settings('settings.json',harness)
-        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
+        self.write('.claude/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
         self.registry(dict(id='SES-001',kind='session',path='x.md',status='recorded',owner='t',updated='2026-12-12',links=[]))
         r=self.audit('--json'); report=json.loads(r.stdout)
         self.assertEqual(0,r.returncode); self.assertTrue(all(p['ok'] for p in report['presence']),report['presence'])
@@ -1276,7 +1277,7 @@ class HookTests(unittest.TestCase):
         code,out=self.agy('guard','run_command',{'CommandLine':'git commit -m x --no-verify'})
         self.assertEqual(0,code); self.assertEqual('deny',out['decision']); self.assertIn('hook',out['reason'])
         self.write('src/c.py')
-        code,out=self.agy('guard','run_command',{'CommandLine':'python tools/harness/hooks.py ack src/c.py'})
+        code,out=self.agy('guard','run_command',{'CommandLine':'python .claude/harness/tools/hooks.py ack src/c.py'})
         self.assertEqual('auto_approve',out['decision'])
         self.assertEqual((0,None),self.agy('guard','edit_file',{'Path':str(self.root/'src/c.py')}))
         self.assertEqual((0,None),self.agy('guard','run_command',{'CommandLine':'git status'}))
@@ -1291,8 +1292,8 @@ class HookTests(unittest.TestCase):
                          capture_output=True,timeout=60,cwd=str(self.root))
         self.assertEqual(0,r.returncode); self.assertEqual(b'',r.stdout.strip())
     def test_antigravity_stop_hook(self):
-        check=BASE/'payload/tools/harness/check.py'
-        p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True)
+        check=BASE/'payload/.claude/harness/tools/check.py'
+        p=self.root/'.claude/harness/checks.json'; p.parent.mkdir(parents=True)
         p.write_text(json.dumps({'checks':[{'name':'bad','command':[sys.executable,'-c','raise SystemExit(1)']}]}),encoding='utf-8')
         def stop(**extra):
             event={'conversationId':'c1','hookEventName':'Stop','workspacePaths':[str(self.root)],'cwd':str(self.root),
@@ -1307,19 +1308,19 @@ class HookTests(unittest.TestCase):
         code,out=stop(continuationActive=True); self.assertIn('attempt 2',out['reason'])
         code,out=stop(continuationActive=True); self.assertEqual('stop',out['decision'])
     def stop_hook(self,**env):
-        return subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--hook'],input=b'{}',
+        return subprocess.run([sys.executable,str(BASE/'payload/.claude/harness/tools/check.py'),'--hook'],input=b'{}',
                               capture_output=True,env=self.env(**env),timeout=60).returncode
     def test_stop_hook_sees_every_change(self):
         self.git_init()
         def git(*args):
             subprocess.run(['git','-C',str(self.root),'-c','user.name=t','-c','user.email=t@example.com',*args],check=True,capture_output=True)
-        # The check fails when any code file contains BAD, and counts its runs in the ignored .harness folder.
-        self.write('.gitignore','.harness/\n')
-        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'c','command':[sys.executable,'check_me.py']}]}))
-        self.write('check_me.py',"import pathlib,sys\nopen('.harness/runs','a').write('x')\n"
+        # The check fails when any code file contains BAD, and counts its runs in the ignored state folder.
+        self.write('.gitignore','.state/\n')
+        self.write('.claude/harness/checks.json',json.dumps({'checks':[{'name':'c','command':[sys.executable,'check_me.py']}]}))
+        self.write('check_me.py',"import pathlib,sys\nopen('.claude/harness/.state/runs','a').write('x')\n"
                    "sys.exit(any('BAD' in p.read_text(encoding='utf-8') for p in pathlib.Path('src').rglob('*.py')))\n")
-        runs=lambda: len((self.root/'.harness/runs').read_text())
-        self.write('src/a.py','ok\n'); self.write('.harness/x','')
+        runs=lambda: len((self.root/'.claude/harness/.state/runs').read_text())
+        self.write('src/a.py','ok\n'); self.write('.claude/harness/.state/x','')
         git('add','-A')
         self.assertEqual(0,self.stop_hook())
         self.write('src/a.py','BAD\n'); git('add','-A')
@@ -1335,20 +1336,20 @@ class HookTests(unittest.TestCase):
         self.write('src/a.py','BAD\n'); git('commit','-qam','three')
         self.assertEqual(2,self.stop_hook())  # broken in a commit, so the tree is clean again
     def test_off_switch_stops_the_stop_hook(self):
-        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'bad','command':[sys.executable,'-c','raise SystemExit(1)']}]}))
+        self.write('.claude/harness/checks.json',json.dumps({'checks':[{'name':'bad','command':[sys.executable,'-c','raise SystemExit(1)']}]}))
         self.assertEqual(2,self.stop_hook())
         self.assertEqual(0,self.stop_hook(HARNESS_HOOKS='off'))
-        r=subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--on','stop'],capture_output=True,
+        r=subprocess.run([sys.executable,str(BASE/'payload/.claude/harness/tools/check.py'),'--on','stop'],capture_output=True,
                          env=self.env(HARNESS_HOOKS='off'),timeout=60)
         self.assertEqual(2,r.returncode)  # pre-commit and CI still check
     def test_audit_antigravity(self):
         (self.root/'.agents').mkdir()
-        hooks_json=json.loads((BASE/'payload/docs/harness/hooks.antigravity.json').read_text(encoding='utf-8'))
+        hooks_json=json.loads((BASE/'payload/.claude/harness/hooks.antigravity.json').read_text(encoding='utf-8'))
         hooks_json['other-linter']={'PostToolUse':[{'matcher':'edit_file','hooks':[{'type':'command','command':'lint-runner x'}]}]}
         (self.root/'.agents/hooks.json').write_text(json.dumps(hooks_json),encoding='utf-8')
         self.write('.agents/skills/harness-workflow/SKILL.md','x')
-        self.write('AGENTS.md','Read docs/harness/POLICY.md first.\n')
-        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
+        self.write('AGENTS.md','Read .claude/harness/POLICY.md first.\n')
+        self.write('.claude/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
         self.registry(dict(id='SES-001',kind='session',path='x.md',status='recorded',owner='t',updated='2026-12-12',links=[]))
         r=self.audit('--json'); report=json.loads(r.stdout)
         self.assertEqual(0,r.returncode,r.stderr); self.assertEqual('antigravity',report['tool'])
@@ -1357,20 +1358,20 @@ class HookTests(unittest.TestCase):
         hooks_json['harness-guard']['enabled']=False
         (self.root/'.agents/hooks.json').write_text(json.dumps(hooks_json),encoding='utf-8')
         secret='ghp_'+'Q'*36
-        self.write('AGENTS.md',f'Read docs/harness/POLICY.md first.\ntoken: {secret}\n')
+        self.write('AGENTS.md',f'Read .claude/harness/POLICY.md first.\ntoken: {secret}\n')
         r=self.audit()
         self.assertEqual(1,r.returncode); self.assertIn('MISS PreToolUse hook',r.stdout); self.assertIn('AGENTS.md:2',r.stdout)
         self.assertNotIn('QQQQQQQQ',r.stdout+r.stderr)
     def test_pre_commit_template(self):
         self.git_init()
-        shutil.copytree(BASE/'payload/tools',self.root/'tools',ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copytree(BASE/'payload/.claude/harness/tools',self.root/'.claude/harness/tools',ignore=shutil.ignore_patterns('__pycache__'))
         hook=self.root/'.git/hooks/pre-commit'; hook.parent.mkdir(exist_ok=True)
-        shutil.copy(BASE/'payload/docs/harness/templates/pre-commit',hook); hook.chmod(0o755)
+        shutil.copy(BASE/'payload/.claude/harness/templates/pre-commit',hook); hook.chmod(0o755)
         self.write('check_me.py',"import os,sys,subprocess,tempfile\n"
                    "d=tempfile.mkdtemp(); subprocess.run(['git','init','-q',d],check=True)\n"
                    "top=subprocess.run(['git','-C',d,'rev-parse','--absolute-git-dir'],capture_output=True,text=True).stdout\n"
                    "sys.exit(os.path.exists('BAD') or os.path.basename(d) not in top)\n")
-        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'own','command':[sys.executable,'check_me.py']}]}))
+        self.write('.claude/harness/checks.json',json.dumps({'checks':[{'name':'own','command':[sys.executable,'check_me.py']}]}))
         def commit():
             subprocess.run(['git','-C',str(self.root),'add','-A'],check=True,capture_output=True)
             return subprocess.run(['git','-C',str(self.root),'-c','user.name=t','-c','user.email=t@example.com','commit','-m','x'],
@@ -1408,7 +1409,7 @@ class HookTests(unittest.TestCase):
                 self.assertNotIn('if writing is refused', text)
 
     def test_m1_round_budget(self):
-        policy = (BASE/'payload/docs/harness/WORKFLOW.md').read_text(encoding='utf-8')
+        policy = (BASE/'payload/.claude/harness/WORKFLOW.md').read_text(encoding='utf-8')
         self.assertIn('including critic B',policy)
         for name in ('workflow','plan','refine'):
             self.assertIn('clear `chore`',self.skill_text(name))
@@ -1434,7 +1435,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(['project','user'],report['skill_conflicts']['harness-plan'])
         self.assertIn('setup-harness',report['skills'])
         self.assertEqual(['harness-plan','writing-plans','plan'],report['workflow_overlaps']['planning'])
-        self.assertFalse((self.root/'.harness').exists())
+        self.assertFalse((self.root/'.claude/harness/.state').exists())
 
     def test_m3_resume_picks_session_identity(self):
         records = []
@@ -1465,17 +1466,17 @@ class HookTests(unittest.TestCase):
         self.assertIsNone(title('/harness-plan',session_title='Manual title'))
         self.assertIsNone(title('/harness-plan-extra'))
         self.assertIsNone(title('quote /harness-plan'))
-        self.assertFalse((self.root/'.harness').exists())
+        self.assertFalse((self.root/'.claude/harness/.state').exists())
 
     def test_m2_incomplete_run_is_resumed(self):
-        self.write('docs/harness/runs/DOC-001/run.md','## Resume\nIncomplete: verify tests')
+        self.write('docs/.records/runs/DOC-001/run.md','## Resume\nIncomplete: verify tests')
         result = self.run_hook('session-start',{'session_id':'new'})
         self.assertIn(b'Open workflow run DOC-001',result.stdout)
 
     def test_m1_plan_only_no_project_writes(self):
         self.git_init()
         self.write('price.py', 'pending user edit')
-        self.write('docs/harness/checks.json', '{"checks":[]}')
+        self.write('.claude/harness/checks.json', '{"checks":[]}')
         def snapshot():
             return {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
         before = snapshot()
@@ -1486,23 +1487,23 @@ class HookTests(unittest.TestCase):
         self.assertEqual(before, snapshot())
 
     def test_m1_readonly_hooks(self):
-        self.write('docs/harness/checks.json', json.dumps({'checks':[
+        self.write('.claude/harness/checks.json', json.dumps({'checks':[
             {'name':'write', 'command':[sys.executable, '-c', "open('ran','w').close()"]}]}))
         for event, env in [({'permission_mode':'plan'}, {}), ({}, {'HARNESS_READ_ONLY':'1'})]:
             with self.subTest(event=event):
                 env['HARNESS_TRACE']='1'
                 for command in ('session-start','precompact'):
                     self.assertEqual(0, self.run_hook(command,event,**env).returncode)
-                result = subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--hook'],
+                result = subprocess.run([sys.executable,str(BASE/'payload/.claude/harness/tools/check.py'),'--hook'],
                     input=json.dumps(event).encode(), env=self.env(**env), timeout=60)
                 self.assertEqual(0, result.returncode)
                 self.assertFalse((self.root/'ran').exists())
-                self.assertFalse((self.root/'.harness').exists())
+                self.assertFalse((self.root/'.claude/harness/.state').exists())
                 for tool, data in [('Write',{'file_path':str(self.root/'a.py')}),
                                    ('Bash',{'command':'git commit --no-verify'})]:
                     blocked=self.run_hook('guard',dict(event,tool_name=tool,tool_input=data),**env)
                     self.assertEqual(2, blocked.returncode)
-                self.assertFalse((self.root/'.harness').exists())
+                self.assertFalse((self.root/'.claude/harness/.state').exists())
         plan={'permission_mode':'plan','tool_name':'Write'}  # Claude Code writes its plan file outside the project
         self.assertEqual(0,self.run_hook('guard',dict(plan,tool_input={'file_path':str(self.root.parent/'plans/p.md')})).returncode)
         self.assertEqual(2,self.run_hook('guard',dict(plan,tool_input={'file_path':str(self.root/'docs/p.md')})).returncode)
@@ -1511,22 +1512,22 @@ class HookTests(unittest.TestCase):
         self.assertTrue((self.root/'ran').exists())
 
     def test_hooks_record_when_they_ran(self):
-        self.write('docs/harness/checks.json','{"checks": []}')
-        settings=json.loads((BASE/'payload/docs/harness/settings.harness.json').read_text(encoding='utf-8'))
+        self.write('.claude/harness/checks.json','{"checks": []}')
+        settings=json.loads((BASE/'payload/.claude/harness/settings.harness.json').read_text(encoding='utf-8'))
         self.settings('settings.json',settings)
         self.assertIn('no recorded run',self.audit().stdout)
         self.bash('git status',HARNESS_TRACE='1'); self.run_hook('session-start',{'session_id':'s1'},HARNESS_TRACE='1')
-        subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--hook'],input=b'{}',env=self.env(HARNESS_TRACE='1'),timeout=60)
+        subprocess.run([sys.executable,str(BASE/'payload/.claude/harness/tools/check.py'),'--hook'],input=b'{}',env=self.env(HARNESS_TRACE='1'),timeout=60)
         seen={p['check'].split()[0]:p.get('seen') for p in json.loads(self.audit('--json').stdout)['presence']}
         self.assertTrue(seen['PreToolUse'] and seen['SessionStart'] and seen['Stop']); self.assertIsNone(seen['PreCompact'])
-        (self.root/'.harness/hooks-seen.json').unlink(); (self.root/'.harness/hooks-seen.json').mkdir()
+        (self.root/'.claude/harness/.state/hooks-seen.json').unlink(); (self.root/'.claude/harness/.state/hooks-seen.json').mkdir()
         self.assertEqual(2,self.bash('git commit --no-verify').returncode)  # a failed record changes nothing
-        self.assertEqual([],list((self.root/'.harness').glob('hooks-seen*.tmp')))
+        self.assertEqual([],list((self.root/'.claude/harness/.state').glob('hooks-seen*.tmp')))
     def test_probe_keeps_no_values(self):
         r=self.run_hook('probe',{'hook_event_name':'preToolUse','toolName':'edit','cwd':str(self.root),
                                  'toolArgs':{'path':'src/private.py','env':['ghp_'+'Z'*36],'count':3}})
         self.assertEqual((0,b''),(r.returncode,r.stdout))
-        line=(self.root/'.harness/probe.jsonl').read_text(encoding='utf-8'); row=json.loads(line)
+        line=(self.root/'.claude/harness/.state/probe.jsonl').read_text(encoding='utf-8'); row=json.loads(line)
         self.assertEqual(('preToolUse','edit'),(row['event'],row['tool']))
         self.assertEqual({'path':'str','env':['str'],'count':'int'},row['input']['toolArgs'])
         for value in ('private','ZZZ',self.root.name+'/'): self.assertNotIn(value,line)
@@ -1535,18 +1536,213 @@ class HookTests(unittest.TestCase):
         report=json.loads(self.audit('--json').stdout)
         self.assertEqual('any',report['tool'])
         self.assertEqual(['skills in .agents/skills'],[p['check'] for p in report['presence'] if p['ok']])
-        self.write('AGENTS.md','Read docs/harness/POLICY.md\n')
-        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
+        self.write('AGENTS.md','Read .claude/harness/POLICY.md\n')
+        self.write('.claude/harness/checks.json',json.dumps({'checks':[{'name':'t','command':'x'}]}))
         self.registry(dict(id='SES-001',kind='session',path='x.md',status='recorded',owner='t',updated='2026-12-12',links=[]))
-        templates=BASE/'payload/docs/harness/templates'
+        templates=BASE/'payload/.claude/harness/templates'
         self.write('.git/hooks/pre-commit',(templates/'pre-commit').read_text(encoding='utf-8'))
         self.write('.github/workflows/harness.yml',(templates/'harness-ci.yml').read_text(encoding='utf-8'))
         report=json.loads(self.audit('--json').stdout)
         self.assertTrue(all(p['ok'] for p in report['presence']),report['presence']); self.assertEqual([],report['actions'])
     def test_check_ignores_guard_key(self):
-        p=self.root/'docs/harness/checks.json'; p.parent.mkdir(parents=True)
+        p=self.root/'.claude/harness/checks.json'; p.parent.mkdir(parents=True)
         p.write_text(json.dumps({'checks':[{'name':'ok','command':[sys.executable,'-c','print(1)']}],'guard':{'exempt':['**']}}),encoding='utf-8')
-        r=subprocess.run([sys.executable,str(BASE/'payload/tools/harness/check.py'),'--root',str(self.root)],capture_output=True,text=True,timeout=60)
+        r=subprocess.run([sys.executable,str(BASE/'payload/.claude/harness/tools/check.py'),'--root',str(self.root)],capture_output=True,text=True,timeout=60)
         self.assertEqual(0,r.returncode,r.stderr); self.assertIn('PASS ok',r.stdout)
+
+class LayoutTests(unittest.TestCase):
+    """The 2.x layout and the move from a real 1.13.1 install."""
+    @classmethod
+    def setUpClass(cls):
+        cls.shared=tempfile.TemporaryDirectory(); cls.addClassCleanup(cls.shared.cleanup)
+        cls.old=Path(cls.shared.name)
+        archive=subprocess.run(['git','-C',str(BASE),'archive','--format=zip','-o',str(cls.old/'old.zip'),'v1.13.1','payload','tools','VERSION'],
+                               capture_output=True)
+        cls.available=archive.returncode==0
+        if cls.available: shutil.unpack_archive(cls.old/'old.zip',cls.old)
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name)/'proj'; self.root.mkdir()
+    def write(self,rel,text):
+        p=self.root/rel; p.parent.mkdir(parents=True,exist_ok=True); p.write_bytes(text.encode('utf-8'))
+    def read(self,rel): return (self.root/rel).read_text(encoding='utf-8')
+    def git(self,*args,check=True):
+        return subprocess.run(['git','-C',str(self.root),'-c','user.name=t','-c','user.email=t@example.com',*args],check=check,
+                              capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=120)
+    def update(self,apply=True,tool='claude'):
+        import contextlib,io
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out): installer.install(BASE/'payload',self.root,apply,tool,update=True)
+        return out.getvalue()
+    def files(self):
+        """Every file except git's own and the harness state, where backups stay after a rollback."""
+        return {k:v for k,v in snapshot(self.root).items() if '.state' not in Path(k).parts
+                and (Path(k).parts[0]!='.git' or Path(k).name=='pre-commit')}
+    def legacy(self,tool='claude'):
+        if not self.available: self.skipTest('tag v1.13.1 is not in this checkout')
+        subprocess.run([sys.executable,'-B',str(self.old/'tools/install.py'),'--target',str(self.root),'--tool',tool,'--apply'],
+                       check=True,capture_output=True,timeout=120)
+        self.git('init','-q')
+        self.write('.gitignore','.harness/\n')
+        self.write('.harness/check-state.json','{}')
+        if tool=='claude': shutil.copy(self.root/'docs/harness/settings.harness.json',self.root/'.claude/settings.json')
+        hook=self.root/'.git/hooks/pre-commit'; hook.parent.mkdir(exist_ok=True)
+        shutil.copy(self.root/'docs/harness/templates/pre-commit',hook); hook.chmod(0o755)
+        self.write('check_me.py',"import os,sys\nsys.exit(os.path.exists('BAD'))\n")
+        self.write('docs/harness/checks.json',json.dumps({'checks':[{'name':'own','command':[sys.executable,'check_me.py'],'on':['stop']}]}))
+        self.write('.github/workflows/harness.yml','run: python tools/harness/validate.py --root .\n')
+        self.write('CLAUDE.md','Read docs/harness/POLICY.md and docs/harness/LESSONS.md.\r\nRun `python tools\\harness\\check.py`.\r\n')
+        self.write('CHANGELOG.md','- added tools/harness/check.py\n')
+        self.write('docs/notes.md','[plan](harness/runs/FEAT-001/plan.md#risks) [policy](harness/POLICY.md) [gone](harness/none.md)\n')
+        self.write('docs/harness/templates/bug.md','our own bug template\n')
+        self.write('tools/harness/mine.py','print("ours")\n')
+        for name in ('spec','plan','tasks','run'):
+            self.write(f'docs/harness/runs/FEAT-001/{name}.md',f'{name}: see [notes](../../../notes.md). Ran python tools/harness/validate.py\n')
+        def record(id,kind,path,status,links,**kw):
+            return dict(id=id,kind=kind,path='docs/harness/'+path,status=status,owner='t',updated='2026-12-08',links=links,**kw)
+        self.write('docs/harness/evidence/EVD-001.md','passed\n'); self.write('docs/harness/closures/CLOSE-001.md','accepted\n')
+        self.write('docs/harness/registry.json',json.dumps({'schema_version':1,'artifacts':[
+            record('FEAT-001','feature','runs/FEAT-001/spec.md','closed',['REQ-001','TASK-001','EVD-001','CLOSE-001'],revision='abc123'),
+            record('REQ-001','requirement','runs/FEAT-001/spec.md','satisfied',['TASK-001','EVD-001']),
+            record('TASK-001','task','runs/FEAT-001/tasks.md','done',['REQ-001']),
+            record('EVD-001','evidence','evidence/EVD-001.md','recorded',['FEAT-001','REQ-001'],revision='abc123',result='pass'),
+            record('CLOSE-001','closure','closures/CLOSE-001.md','accepted',['FEAT-001','EVD-001'],revision='abc123',decision='accepted')]},indent=2))
+        self.git('add','-A'); self.git('commit','-qm','1.x','--no-verify')
+
+    def test_paths_move_as_documented(self):
+        for old,new in (('docs/harness/registry.json','docs/.records/registry.json'),('docs/harness/LESSONS.md','docs/.records/LESSONS.md'),
+                        ('docs/harness/STATUS.md','docs/STATUS.md'),('docs/harness/bugs/BUG-001.md','docs/bugs/BUG-001.md'),
+                        ('docs/harness/runs/FEAT-1/spec.md','docs/features/FEAT-1/spec.md'),('docs/harness/runs/R-1/run.md','docs/.records/runs/R-1/run.md'),
+                        ('docs/harness/POLICY.md','.claude/harness/POLICY.md'),('docs/harness/templates/bug.md','.claude/harness/templates/bug.md'),
+                        ('docs/harness-old/x.md','docs/harness-old/x.md'),('my/docs/harness.md','my/docs/harness.md')):
+            self.assertEqual(new,validator.relocate(old))
+        self.assertEqual('tools/harness/check.py',validator.relocate('tools/harness/check.py'))
+        self.assertEqual('.agents/harness/tools/check.py',validator.relocate('tools/harness/check.py',True,'.agents/harness'))
+        self.assertEqual(r'py C:\\p\\.claude\\harness\\tools\\hooks.py guard',validator.relocate(r'py C:\\p\\tools\\harness\\hooks.py guard',True))
+        self.assertEqual(r'docs\.records\LESSONS.md, tools\harness\a.py',validator.relocate(r'docs\harness\LESSONS.md, tools\harness\a.py'))
+    def test_new_install_adds_only_the_agent_folder(self):
+        for tool,folder in (('claude','.claude'),('codex','.agents'),('antigravity','.agents'),('any','.agents')):
+            with self.subTest(tool):
+                target=self.root/tool; installer.install(BASE/'payload',target,True,tool)
+                self.assertEqual([folder],[p.name for p in target.iterdir()])
+                self.assertTrue((target/folder/'harness/.gitignore').is_file())
+                if folder=='.agents':
+                    stray=[p for p in target.rglob('*') if p.is_file() and b'.claude/harness' in p.read_bytes()]
+                    self.assertEqual([],stray)
+                run=subprocess.run([sys.executable,'-B',str(target/folder/'harness/tools/validate.py'),'--root',str(target)],capture_output=True,timeout=60)
+                self.assertEqual(0,run.returncode,run.stdout)
+    def test_two_agents_share_one_harness(self):
+        for first,second in (('claude','codex'),('codex','claude')):
+            with self.subTest(first):
+                target=self.root/first
+                installer.install(BASE/'payload',target,True,first); installer.install(BASE/'payload',target,True,second)
+                self.assertEqual(1,sum((target/e).is_dir() for e in installer.ENGINES))
+                for folder in ('.claude/skills','.agents/skills'): self.assertTrue((target/folder/'harness-workflow/SKILL.md').is_file())
+                self.assertEqual(0,installer.install(BASE/'payload',target,True,second,update=True))
+    def test_ignored_agent_folder_warns(self):
+        self.git('init','-q'); self.assertNotIn('git ignores',self.update(False))
+        self.write('.gitignore','.claude/\n'); self.assertIn('git ignores .claude/harness/',self.update(False))
+    def test_records_start_on_first_use(self):
+        installer.install(BASE/'payload',self.root,True)
+        registry=json.loads((BASE/'payload/.claude/harness/templates/registry.json').read_text(encoding='utf-8'))
+        self.write('docs/.records/registry.json',json.dumps(registry))
+        self.assertEqual([],validator.validate(self.root)[0])
+        self.write('note.md','x\n')
+        registry['artifacts'].append(dict(id='DOC-001',kind='document',path='note.md',status='active',owner='t',updated='2026-12-08',links=[]))
+        self.write('docs/.records/registry.json',json.dumps(registry))
+        self.git('init','-q'); self.git('add','-A'); self.git('commit','-qm','x'); base=self.git('rev-parse','HEAD').stdout.strip()
+        self.assertEqual([],validator.validate(self.root)[0])
+        (self.root/'docs/.records/registry.json').unlink()
+        self.assertTrue(any('missing' in e for e in validator.validate(self.root)[0]))  # lost, not "no records yet"
+        self.git('commit','-qam','drop the records')
+        self.assertTrue(any('missing' in e for e in validator.validate(self.root,strict=True,base=base)[0]))
+
+    def test_move_needs_update(self):
+        self.legacy(); before=self.files()
+        with self.assertRaisesRegex(ValueError,'--update'): installer.install(BASE/'payload',self.root,True)
+        self.assertEqual(before,self.files())
+    def test_move_and_rollback(self):
+        import re
+        from unittest import mock
+        self.legacy(); before=self.files()
+        shown=self.update(False)
+        self.assertEqual(before,self.files())
+        for text in ('docs/harness/registry.json -> docs/.records/registry.json','update paths in: .claude/settings.json',
+                     'update paths in: .git/hooks/pre-commit','tools/harness/mine.py','templates/bug.md'): self.assertIn(text,shown)
+        # A hook that points at a missing script blocks the agent, so at every step each hook script must exist.
+        real,steps=installer.write_file,[]
+        def checked(*args):
+            real(*args); steps.append(args[1])
+            for name in ('.claude/settings.json','.git/hooks/pre-commit'):
+                scripts=re.findall(r'(?:tools/harness|\.claude/harness/tools)/\w+\.py',self.read(name))
+                self.assertTrue(scripts); self.assertEqual([],[s for s in scripts if not (self.root/s).is_file()],args[1])
+        with mock.patch.object(installer,'write_file',checked): self.update()
+        self.assertGreater(len(steps),50)
+        self.assertFalse((self.root/'docs/harness').exists())
+        self.assertEqual(['mine.py'],[p.name for p in (self.root/'tools/harness').iterdir()])
+        self.assertEqual({'spec.md','plan.md','tasks.md'},{p.name for p in (self.root/'docs/features/FEAT-001').iterdir()})
+        self.assertIn('Ran python tools/harness/validate.py',self.read('docs/features/FEAT-001/spec.md'))  # what really ran
+        self.assertIn('](../../notes.md)',self.read('docs/features/FEAT-001/spec.md'))
+        self.assertEqual('[plan](features/FEAT-001/plan.md#risks) [policy](../.claude/harness/POLICY.md) [gone](harness/none.md)\n',self.read('docs/notes.md'))
+        self.assertIn(b'Read .claude/harness/POLICY.md and docs/.records/LESSONS.md.\r\n',(self.root/'CLAUDE.md').read_bytes())
+        self.assertIn(b'`python .claude\\harness\\tools\\check.py`',(self.root/'CLAUDE.md').read_bytes())
+        self.assertEqual('- added tools/harness/check.py\n',self.read('CHANGELOG.md'))
+        self.assertIn('.claude/harness/tools/validate.py',self.read('.github/workflows/harness.yml'))
+        self.assertEqual('our own bug template\n',self.read('.claude/harness/templates/bug.md'))
+        journal=next((self.root/'.claude/harness/.state/updates').iterdir())
+        self.assertTrue((journal/'new/.claude/harness/templates/bug.md').is_file())
+        self.assertIn('own',self.read('.claude/harness/checks.json'))
+        self.assertTrue((self.root/'.claude/harness/.state/legacy/harness/check-state.json').is_file())
+        self.assertNotIn('.state',self.git('status','--porcelain','-uall').stdout)
+        self.assertEqual([],validator.validate(self.root)[0])
+        strict=subprocess.run([sys.executable,'-B',str(self.root/'.claude/harness/tools/validate.py'),'--root',str(self.root),'--strict','--base',self.git('rev-parse','HEAD').stdout.strip()],
+                              capture_output=True,text=True,encoding='utf-8',timeout=60)
+        self.assertEqual(0,strict.returncode,strict.stdout+strict.stderr)  # the 1.x closure stays historical
+        moved=self.files(); self.assertIn('0 new, 0 updated',self.update()); self.assertEqual(moved,self.files())
+        installer.rollback(self.root,journal.name,True)
+        self.assertEqual(before,self.files()); self.assertTrue((self.root/'.harness/check-state.json').is_file())
+        self.assertEqual('',self.git('status','--porcelain','--','docs','tools','CLAUDE.md','.claude/settings.json').stdout)
+    def test_hooks_and_commits_work_after_the_move(self):
+        self.legacy(); self.update()
+        settings=json.loads(self.read('.claude/settings.json'))
+        guard=settings['hooks']['PreToolUse'][1]['hooks'][0]['args']
+        run=subprocess.run([sys.executable,'-B',*[a.replace('${CLAUDE_PROJECT_DIR}',str(self.root)) for a in guard]],
+                           input=json.dumps({'session_id':'s','tool_name':'Bash','tool_input':{'command':'git commit --no-verify'}}).encode(),
+                           capture_output=True,timeout=60,env={**os.environ,'CLAUDE_PROJECT_DIR':str(self.root)})
+        self.assertEqual(2,run.returncode); self.assertIn(b'no-verify',run.stderr)
+        self.write('BAD',''); self.git('add','-A'); blocked=self.git('commit','-m','x',check=False)
+        self.assertNotEqual(0,blocked.returncode); self.assertIn('FAIL own',blocked.stdout+blocked.stderr)
+        (self.root/'BAD').unlink(); self.git('add','-A'); done=self.git('commit','-m','x',check=False)
+        self.assertEqual(0,done.returncode,done.stdout+done.stderr)
+    def test_failed_move_restores_the_project(self):
+        from unittest import mock
+        self.legacy(); before=self.files()
+        with mock.patch.object(installer.migrate,'problems',return_value=['broken']):
+            with self.assertRaisesRegex(ValueError,'undone'): self.update()
+        self.assertEqual(before,self.files())
+        real=installer.write_file
+        def full(target,name,data):
+            if name=='CLAUDE.md' and b'.claude/harness/POLICY' in data: raise OSError('disk full')
+            real(target,name,data)
+        with mock.patch.object(installer,'write_file',full):
+            with self.assertRaisesRegex(ValueError,'disk full'): self.update()
+        self.assertEqual(before,self.files())
+    def test_move_stops_on_a_taken_destination(self):
+        self.legacy(); self.write('docs/features/FEAT-001/spec.md','mine\n'); before=self.files()
+        with self.assertRaisesRegex(ValueError,'nothing was changed'): self.update()
+        self.assertEqual(before,self.files())
+    def test_rollback_stops_after_later_edits(self):
+        self.legacy(); self.update()
+        journal=next((self.root/'.claude/harness/.state/updates').iterdir()).name
+        self.write('docs/.records/registry.json','{}'); before=self.files()
+        with self.assertRaisesRegex(ValueError,'changed after upgrade'): installer.rollback(self.root,journal,True)
+        self.assertEqual(before,self.files())
+    def test_move_for_other_agents(self):
+        self.legacy('antigravity')
+        self.write('.agents/hooks.json',json.dumps({'g':{'command':'python C:\\p\\tools\\harness\\hooks.py guard'}}))
+        self.update(tool='antigravity')
+        self.assertEqual('python C:\\p\\.agents\\harness\\tools\\hooks.py guard',json.loads(self.read('.agents/hooks.json'))['g']['command'])
+        self.assertFalse((self.root/'.claude').exists()); self.assertTrue((self.root/'.agents/harness/POLICY.md').is_file())
+        self.assertEqual([],validator.validate(self.root)[0])
 
 if __name__=='__main__': unittest.main()

@@ -5,7 +5,7 @@ description: "Use when implementing an authorized plan or diagnosing and fixing 
 
 # harness-implement
 
-Read `docs/harness/POLICY.md` and the relevant existing project instructions first.
+Read `.claude/harness/POLICY.md` and the relevant existing project instructions first.
 
 Read the canonical plan/tasks and actual affected code. Select one task with linked requirements, acceptance criteria, affected files and verification command. Check dependencies and inspect project test commands and current failures. If the diff needs to exceed approved scope, stop the affected task and obtain authorization for the revised scope. Do not infer commands from the stack name alone.
 
@@ -19,7 +19,7 @@ The same failure gets at most **3 fix attempts**. Count an attempt each time you
 3. Report to the user: the failure, the three hypotheses tried, what each showed, and what you would try next.
 4. Suggest `/harness-learn`.
 
-A new, different failure starts its own count. Run `python tools/harness/check.py` for the project's listed checks; in Claude Code, a Stop hook can run it for you (see `docs/harness/settings.harness.json`).
+A new, different failure starts its own count. Run `python .claude/harness/tools/check.py` for the project's listed checks; in Claude Code, a Stop hook can run it for you (see `.claude/harness/settings.harness.json`).
 
 ## Red → green → refactor
 

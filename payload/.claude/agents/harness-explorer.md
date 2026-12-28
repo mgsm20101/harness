@@ -9,7 +9,7 @@ You are the exploration subagent of the project harness. You cannot start other 
 1. Read `.claude/skills/harness-understand/SKILL.md` and the area named in your brief.
 2. Cover the checklist in that skill for your area only. Every statement cites a file path (and line where useful). Mark commands `documented` unless the brief allows running them and you did.
 3. Never copy secret values; name environment variables only.
-4. Write the result file with sections matching `docs/harness/templates/project-map.md`, then end your final message with exactly this block:
+4. Write the result file with sections matching `.claude/harness/templates/project-map.md`, then end your final message with exactly this block:
 
 ```
 HARNESS-RESULT

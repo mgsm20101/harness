@@ -1,4 +1,15 @@
 # Verification
+2.0.0 (2026-12-29): the harness moves into the agent folder. 131 unittest checks pass on Windows (Python 3.12), including:
+- a new install for each of the four tools adds only `.claude` or `.agents`; two agents share one harness folder in either order; an ignored agent folder gives a warning.
+- the move from a real 1.13.1 install: the preview writes nothing; after every single write, each script named in `.claude/settings.json` and the pre-commit hook exists; afterwards the guard blocks `--no-verify`, a commit with a failing check is refused and a good one passes; a second update changes nothing; a closure from 1.x stays valid under `--strict --base`.
+- rollback restores every file byte for byte. A failed check or a write error during the move restores the project by itself. A taken destination stops the move before any write.
+- Windows paths with backslashes in hook commands are moved; `docs/harness.md` and other lookalikes are not touched.
+- a registry that was deleted is an error, also with `--base` in CI.
+
+The move was also run on a copy of a real project (512 files, 1.11.0): no lost records, no new broken links, and a complete rollback.
+
+Not tested: a live Claude Code or Antigravity session after the move (the hooks were run by hand with the same input); whether the Codex sandbox lets the agent write its records and state in `.agents/`; Linux and macOS; harness-ci.yml on GitHub. The open items of 1.13.x below still apply.
+
 1.13.1 (2026-12-27): the guards cover lean-ctx tools. 119 unittest checks pass on Windows (Python 3.12), including:
 - each lean-ctx tool with a git bypass is refused, directly and through `ctx_call`; ordinary commands and reads pass without output.
 - edits: one block, then the retry; memory shared with the native tools; `ack` through `ctx_shell`; a batch of 20 files is one block.

@@ -7,7 +7,7 @@ description: "Use when the user reports or wants to log a bug, defect, error, cr
 
 For planning or inspection only, use **draft-only** mode. This overrides every later write instruction, including nested skills. Check duplicates and draft the report without allocating a BUG ID, registering or fixing it.
 
-Read `docs/harness/POLICY.md`, `docs/harness/PROJECT-MAP.md` (if present) and the project's own instructions first. Run in the main session; only it can ask the user. Ask in the user's language. Use choices for known answers as described in harness-grill → "Show questions as choices" (`AskUserQuestion` in Claude Code, numbered options elsewhere).
+Read `.claude/harness/POLICY.md`, `docs/.records/PROJECT-MAP.md` (if present) and the project's own instructions first. Run in the main session; only it can ask the user. Ask in the user's language. Use choices for known answers as described in harness-grill → "Show questions as choices" (`AskUserQuestion` in Claude Code, numbered options elsewhere).
 
 ## 1. Capture
 Start from what the user already said. Ask only for what is missing, one question at a time.
@@ -32,13 +32,13 @@ As choices:
 - **Workaround?** (single): yes (then ask what it is), no.
 
 ## 2. Duplicates
-Search the registry and `docs/harness/bugs/` for records with the same error, area or symptoms. If one is likely the same, show it and ask (single select):
+Search the registry and `docs/bugs/` for records with the same error, area or symptoms. If one is likely the same, show it and ask (single select):
 - same bug: add the new details to it;
 - different bug;
 - not sure: register it linked to the other one.
 
 ## 3. Register
-1. Write `docs/harness/bugs/BUG-NNN.md` from `docs/harness/templates/bug.md`.
+1. Write `docs/bugs/BUG-NNN.md` from `.claude/harness/templates/bug.md`. If `docs/.records/registry.json` does not exist yet, copy it from `.claude/harness/templates/registry.json`.
 2. Register it in the registry: `kind: bug`, `status: open`, `severity`, `owner`, `updated`, and `links` to the affected feature or requirement if known.
 3. Tell the user the ID.
 

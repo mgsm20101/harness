@@ -73,15 +73,17 @@ try {
     if ($Apply -and $Scope -eq 'user') {
         Write-Host "Next: restart $Tool so it loads the new skills."
     } elseif ($Apply) {
-        & $pyExe @($pyArgs + @((Join-Path $Target 'tools/harness/validate.py'), '--root', $Target))
+        $engine = '.claude/harness'
+        if (-not (Test-Path -LiteralPath (Join-Path $Target "$engine/HARNESS-VERSION"))) { $engine = '.agents/harness' }
+        & $pyExe @($pyArgs + @('-B', (Join-Path $Target "$engine/tools/validate.py"), '--root', $Target))
         if ($Tool -eq 'codex') {
-            Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project AGENTS.md, then restart Codex.'
+            Write-Host "Next: merge $engine/CLAUDE.fragment.md into the project AGENTS.md, then restart Codex."
         } elseif ($Tool -eq 'any') {
-            Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project AGENTS.md, restart your agent, then ask it to run harness-start.'
+            Write-Host "Next: merge $engine/CLAUDE.fragment.md into the project AGENTS.md, restart your agent, then ask it to run harness-start."
         } elseif ($Tool -eq 'antigravity') {
             Write-Host 'Next: run /harness-start in Antigravity; it merges CLAUDE.fragment.md into AGENTS.md and hooks.antigravity.json into .agents/hooks.json.'
         } else {
-            Write-Host 'Next: merge docs/harness/CLAUDE.fragment.md into the project CLAUDE.md, then restart Claude Code.'
+            Write-Host "Next: merge $engine/CLAUDE.fragment.md into the project CLAUDE.md, then restart Claude Code."
         }
     } else {
         Write-Host 'Preview only. Rerun with -Apply to install.'

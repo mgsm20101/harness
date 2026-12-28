@@ -5,7 +5,7 @@ description: "Use when iterating a plan to a final version: one agent plans, a s
 
 # harness-refine
 
-Read `docs/harness/POLICY.md` and the relevant existing project instructions first. Run this from the main session: it is the orchestrator and delegates each step to a subagent (see harness-workflow). If a subagent is unavailable, perform that step inline by following the same instructions and label it `mode: inline`; an inline critique is a self-review and must be labelled so.
+Read `.claude/harness/POLICY.md` and the relevant existing project instructions first. Run this from the main session: it is the orchestrator and delegates each step to a subagent (see harness-workflow). If a subagent is unavailable, perform that step inline by following the same instructions and label it `mode: inline`; an inline critique is a self-review and must be labelled so.
 
 Use one `input_id` per input (answers, spec, plan, tasks, prior issues and revision brief). Pass `content:` for drafts or `path:` for existing files. Resolve IDs each round and preserve question and issue IDs. In draft-only mode only, subagents must set `result_file: none` and `outputs: none`. Return the full result under `content:` even when blocked. In that mode never attempt a file write, including on failure. This overrides all file steps below. The main session presents a human-readable plan without internal result blocks.
 
@@ -58,9 +58,9 @@ Always run this step, whether the loop converged, hit the limit or stalled.
 When the loop runs in plan mode (harness-plan), nothing is written during the rounds. The planner returns the full spec, plan and tasks under `content:`, and the critic returns its SWOT and issues under `content:`. You keep the current draft and every round's issue table in chat. Only after approval and save authorization, write the round records listed below.
 
 ## Records
-Each round writes `docs/harness/runs/<RUN-ID>/plan-<round>.md` and `docs/harness/runs/<RUN-ID>/critique-<round>.md` (template: `docs/harness/templates/refinement.md`). The run record keeps one row per round: open issues by severity, resolved IDs, verdict. Accepted risks are recorded with their type, who accepted them and when. Earlier rounds are kept, never overwritten.
+Each round writes `docs/.records/runs/<RUN-ID>/plan-<round>.md` and `docs/.records/runs/<RUN-ID>/critique-<round>.md` (template: `.claude/harness/templates/refinement.md`). The run record keeps one row per round: open issues by severity, resolved IDs, verdict. Accepted risks are recorded with their type, who accepted them and when. Earlier rounds are kept, never overwritten.
 
 ## Finish
-Show the final plan to the user in the `docs/harness/templates/plan-review.md` layout (through `ExitPlanMode` in plan mode). Include the number of rounds (and extra rounds), issues resolved, the remaining weaknesses by type with the user's decision on each, and the final SWOT summary. Writing and implementation wait for the user's approval. Planning is not evidence of implemented behavior. Proceed to implementation only if the request authorizes it.
+Show the final plan to the user in the `.claude/harness/templates/plan-review.md` layout (through `ExitPlanMode` in plan mode). Include the number of rounds (and extra rounds), issues resolved, the remaining weaknesses by type with the user's decision on each, and the final SWOT summary. Writing and implementation wait for the user's approval. Planning is not evidence of implemented behavior. Proceed to implementation only if the request authorizes it.
 
 Preserve unrelated content. No automatic deletion, installation, commits, publishing or wholesale replacement.

@@ -9,7 +9,6 @@ import xml.etree.ElementTree as ET
 
 IGNORED = {'node_modules', 'bin', 'obj', 'build', 'dist', 'vendor', 'target',
            'venv', '__pycache__'}
-HARNESS_FOLDERS = {'docs/harness', 'tools/harness'}
 MARKERS = {'package.json': 'node', 'pyproject.toml': 'python', 'go.mod': 'go',
            'Cargo.toml': 'rust', 'pom.xml': 'java'}
 DOC_EXTENSIONS = {'.md', '.mdx', '.rst', '.txt', '.adoc'}
@@ -20,7 +19,6 @@ def source_files(root):
         directory = Path(folder)
         dirs[:] = sorted(name for name in dirs if not name.startswith('.')
                          and name not in IGNORED and not (directory/name).is_symlink()
-                         and (directory/name).relative_to(root).as_posix() not in HARNESS_FOLDERS
                          and (directory/name).resolve().is_relative_to(root))
         for name in sorted(names):
             path = directory/name

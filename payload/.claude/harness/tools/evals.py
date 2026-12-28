@@ -1,4 +1,4 @@
-"""Read-only summary of recorded eval runs (docs/harness/evals/*.md, from templates/eval-run.md).
+"""Read-only summary of recorded eval runs (docs/.records/evals/*.md, from templates/eval-run.md).
 
 Prints the pass rate per harness version and per scenario, so a change to the harness can be compared
 with the runs before it. partial counts as half a pass.
@@ -20,7 +20,7 @@ CONDITIONS = ('tool','model','scenario','route')
 
 def read_runs(root):
     runs, problems = [], []
-    folder = Path(root) / 'docs/harness/evals'
+    folder = Path(root) / 'docs/.records/evals'
     for path in sorted(folder.glob('*.md')) if folder.is_dir() else []:
         fields = dict(FIELD.findall(path.read_text(encoding='utf-8')))
         result = fields.get('result', '').lower()

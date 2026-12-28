@@ -6,7 +6,7 @@
 # into ~/.claude/skills (claude), ~/.agents/skills (codex, any) or ~/.gemini/config/skills (antigravity).
 # Without --apply it only previews. A plain install never overwrites; any differing file aborts.
 # --update updates an existing install: untouched harness files are replaced (backed up), changed ones are kept
-# and their new version is staged in .harness-update/.
+# and their new version is staged in <agent folder>/harness/.state/updates/. A 1.x project is moved to the 2.x layout.
 set -eu
 
 target='' source=$(cd "$(dirname "$0")" && pwd) ref='' apply='' tool=claude scope=project update=''
@@ -58,13 +58,15 @@ if [ -z "$apply" ]; then
 elif [ "$scope" = user ]; then
   echo "Next: restart $tool so it loads the new skills."
 else
-  "$py" "$target/tools/harness/validate.py" --root "$target"
+  engine=.claude/harness
+  [ -f "$target/$engine/HARNESS-VERSION" ] || engine=.agents/harness
+  "$py" -B "$target/$engine/tools/validate.py" --root "$target"
   case "$tool" in
     codex) instructions=AGENTS.md; app=Codex ;;
     antigravity) instructions=AGENTS.md; app=Antigravity ;;
     any) instructions=AGENTS.md; app='your agent' ;;
     *) instructions=CLAUDE.md; app='Claude Code' ;;
   esac
-  echo "Next: merge docs/harness/CLAUDE.fragment.md into the project $instructions, then restart $app."
-  if [ "$tool" = antigravity ]; then echo 'Then run /harness-start to merge docs/harness/hooks.antigravity.json into .agents/hooks.json.'; fi
+  echo "Next: merge $engine/CLAUDE.fragment.md into the project $instructions, then restart $app."
+  if [ "$tool" = antigravity ]; then echo "Then run /harness-start to merge $engine/hooks.antigravity.json into .agents/hooks.json."; fi
 fi

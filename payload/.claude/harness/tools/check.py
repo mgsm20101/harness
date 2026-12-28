@@ -1,8 +1,8 @@
-"""Run the project's own checks (tests, lint, build) listed in docs/harness/checks.json.
+"""Run the project's own checks (tests, lint, build) listed in .claude/harness/checks.json.
 
 Commands run without a shell, each with a timeout. Exit codes: 0 all passed, 2 a check failed, 1 config error.
 
---hook is for a Stop hook (Claude Code: docs/harness/settings.harness.json; Antigravity: hooks.antigravity.json):
+--hook is for a Stop hook (Claude Code: .claude/harness/settings.harness.json; Antigravity: hooks.antigravity.json):
   - exit 2 (Antigravity: {"decision": "continue"}) sends the failure back, so the agent fixes it before stopping;
   - after MAX_ATTEMPTS failures in one turn it lets Claude stop and tells the user;
   - it skips the run when nothing changed since the last pass;
@@ -21,8 +21,8 @@ import subprocess
 import sys
 import tempfile
 
-CONFIG = Path('docs/harness/checks.json')
-STATE = Path('.harness/check-state.json')
+CONFIG = Path('.claude/harness/checks.json')
+STATE = Path('.claude/harness/.state/check-state.json')
 MAX_ATTEMPTS = 3
 TAIL = 30
 # Antigravity stops that are not "the agent thinks it is done": never run the checks for these.

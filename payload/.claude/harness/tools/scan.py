@@ -14,8 +14,9 @@ import subprocess
 import sys
 
 SKIP_DIRS = {'.git', 'node_modules', '__pycache__', '.venv', 'venv', 'bin', 'obj', 'dist', 'build', '.idea', '.vs'}
-HARNESS_OWNED = {'docs/harness/' + n for n in (
-    'POLICY.md', 'WORKFLOW.md', 'WORKFLOW-EVALS.md', 'INTEGRATION.md', 'EXAMPLE.md', 'CLAUDE.fragment.md', 'STATUS.md', 'GUIDE.en.md', 'GUIDE.ar.md')}
+HARNESS_OWNED = {'docs/STATUS.md', 'docs/.records/LESSONS.md'}
+# Records and the harness itself are not application code. docs/harness and tools/harness: the 1.x layout, in older revisions.
+NOT_CODE = ('docs/.records/', 'docs/features/', 'docs/bugs/', 'docs/STATUS.md', '.claude/harness/', 'docs/harness/', 'tools/harness/')
 
 
 def git(root, *args):
@@ -66,7 +67,8 @@ def content_digest(data):
 
 def scan(root, since=None, doc_dirs=('docs', 'specs')):
     root = Path(root).resolve()
-    data = json.loads((root / 'docs/harness/registry.json').read_text(encoding='utf-8'))
+    registry = root / 'docs/.records/registry.json'  # created with the first record
+    data = json.loads(registry.read_text(encoding='utf-8')) if registry.exists() else {}
     records = [a for a in data.get('artifacts', []) if isinstance(a, dict)]
     by_path = {}
     for a in records:
@@ -123,8 +125,7 @@ def scan(root, since=None, doc_dirs=('docs', 'specs')):
     for d in doc_dirs:
         if (root / d).is_dir():
             for f in files(root, root / d):
-                if (f.endswith('.md') and f not in by_path and f not in HARNESS_OWNED
-                        and not f.startswith('docs/harness/templates/')):
+                if f.endswith('.md') and f not in by_path and f not in HARNESS_OWNED:
                     report['unregistered'].append(f)
 
     head = git(root, 'rev-parse', 'HEAD')
@@ -146,7 +147,7 @@ def scan(root, since=None, doc_dirs=('docs', 'specs')):
                 if diff is None:
                     report['stale'].append({'id': a.get('id'), 'reason': f'revision {a["revision"]} not found in git'})
                 else:
-                    code = [p for p in diff if not p.startswith('docs/harness/')]
+                    code = [p for p in diff if not p.startswith(NOT_CODE)]
                     if code:
                         report['stale'].append({'id': a.get('id'), 'reason': f'{len(code)} files changed since {a["revision"]}'})
     return report

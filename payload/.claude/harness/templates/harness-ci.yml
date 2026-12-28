@@ -25,9 +25,9 @@ jobs:
           HARNESS_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           if [ -z "$HARNESS_BASE" ] || [ "$HARNESS_BASE" = 0000000000000000000000000000000000000000 ]; then
-            python tools/harness/validate.py --root . --strict
+            python .claude/harness/tools/validate.py --root . --strict
           else
-            python tools/harness/validate.py --root . --strict --base "$HARNESS_BASE"
+            python .claude/harness/tools/validate.py --root . --strict --base "$HARNESS_BASE"
           fi
       - name: Project checks
-        run: python tools/harness/check.py --root . --strict
+        run: python .claude/harness/tools/check.py --root . --strict

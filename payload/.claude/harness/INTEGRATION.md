@@ -8,6 +8,6 @@ This harness is standalone. Do not install or invoke Spec Kit or Superpowers to 
 4. Resolve scope/rule conflicts explicitly and preserve project-specific policies. The harness does not modify third-party skills or plugin settings.
 5. Merge CLAUDE.fragment.md selectively into existing instructions: `CLAUDE.md` for Claude Code, `AGENTS.md` for every other agent. Run the read-only validator, then check that your agent finds the harness skills (AGENTS-COMPAT.md lists where each agent looks).
 
-Upgrading from a previous package: preview the installer, inspect conflicts and manually merge the requested revisions. Targeted edits are permitted, automatic replacement is not. Keep prior artifacts and history. No provider configuration or migration is needed.
+Upgrading: preview with `--update`, then apply. Files you changed are kept and their new version is staged for you to merge. A 1.x project is also moved to the 2.x layout: records go to `docs/.records/`, features to `docs/features/`, and the harness to this folder. The preview lists every move and every changed line; `--rollback` undoes it.
 
-Optional CI: use `templates/harness-ci.yml`, or add `python tools/harness/validate.py --root .` (documents) and `python tools/harness/check.py --root .` (the project's checks) to an existing job. The installer sets up no hooks or required checks; harness-start offers them and applies each one only after approval.
+Optional CI: use `templates/harness-ci.yml`, or add `python .claude/harness/tools/validate.py --root .` (documents) and `python .claude/harness/tools/check.py --root .` (the project's checks) to an existing job. The installer sets up no hooks or required checks; harness-start offers them and applies each one only after approval.

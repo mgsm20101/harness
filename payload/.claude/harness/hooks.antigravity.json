@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python tools/harness/hooks.py guard",
+            "command": "python .claude/harness/tools/hooks.py guard",
             "timeout": 10
           }
         ]
@@ -17,7 +17,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "python tools/harness/hooks.py session-start",
+        "command": "python .claude/harness/tools/hooks.py session-start",
         "timeout": 15
       }
     ]
@@ -26,7 +26,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python tools/harness/check.py --hook",
+        "command": "python .claude/harness/tools/check.py --hook",
         "timeout": 900
       }
     ]

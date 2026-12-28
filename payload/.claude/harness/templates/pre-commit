@@ -1,5 +1,5 @@
 #!/bin/sh
-# Harness pre-commit hook: runs the "stop" checks of docs/harness/checks.json, whoever wrote the code.
+# Harness pre-commit hook: runs the "stop" checks of .claude/harness/checks.json, whoever wrote the code.
 # Installed by harness-start after approval, or by hand: copy to the path printed by
 # `git rev-parse --git-path hooks/pre-commit` and make it executable.
 # It checks an isolated staged snapshot. If the harness is in a subfolder, set project below.
@@ -13,7 +13,7 @@ cd "$root/$project" || exit 1
 for py in python3 python py; do
   # Run it: on Windows python3 can be a store stub that exists but does not work.
   if "$py" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1; then
-    "$py" tools/harness/check.py --root . --on stop --index && exit 0
+    "$py" .claude/harness/tools/check.py --root . --on stop --index && exit 0
     echo 'Harness: the commit is blocked because a project check failed. Fix the cause; do not bypass the hook.' >&2
     exit 1
   fi

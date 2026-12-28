@@ -1,5 +1,5 @@
-"""Hooks for the harness: Claude Code (docs/harness/settings.harness.json) and
-Antigravity (docs/harness/hooks.antigravity.json, merged into .agents/hooks.json).
+"""Hooks for the harness: Claude Code (.claude/harness/settings.harness.json) and
+Antigravity (.claude/harness/hooks.antigravity.json, merged into .agents/hooks.json).
 
   guard          PreToolUse. Edit/Write/MultiEdit/NotebookEdit: the fact gate (one block per file set).
                  Bash/PowerShell: blocks git hook bypasses and records `hooks.py ack` calls.
@@ -7,14 +7,14 @@ Antigravity (docs/harness/hooks.antigravity.json, merged into .agents/hooks.json
   ack FILE...    Echoes which files the guard accepted for this session (the guard records them).
   session-title  UserPromptSubmit. Sets a custom title for Harness slash commands.
   session-start  SessionStart. Injects the latest handover, open run, failing checks and lessons.
-  precompact     PreCompact. Writes .harness/checkpoint.json.
+  precompact     PreCompact. Writes .claude/harness/.state/checkpoint.json.
   probe          Any event of any agent. Records the field names and types of the input (no values except the
-                 event and tool names) in .harness/probe.jsonl, to learn the format of an agent not supported yet.
+                 event and tool names) in .claude/harness/.state/probe.jsonl, to learn the format of an agent not supported yet.
 
-With HARNESS_TRACE=1 each hook records when it last ran in .harness/hooks-seen.json; `validate.py --audit` shows it.
+With HARNESS_TRACE=1 each hook records when it last ran in .claude/harness/.state/hooks-seen.json; `validate.py --audit` shows it.
 
 HARNESS_HOOKS=off turns every hook off. To turn off only the fact gate, set
-"guard": {"exempt": ["**"]} in docs/harness/checks.json.
+"guard": {"exempt": ["**"]} in .claude/harness/checks.json.
 Claude Code: only a deliberate block exits 2. Antigravity: the input is detected by its shape and a
 block is exit 0 with {"decision": "deny"} on stdout; protected configs get "force_ask" and
 `hooks.py ack` gets "auto_approve". Any unexpected error exits 0 with a warning (fail open).
@@ -32,12 +32,12 @@ GATED = set('.py .js .jsx .ts .tsx .mjs .cjs .cs .java .kt .go .rs .rb .php .swi
             '.vue .svelte .dart .scala .ipynb'.split())
 DEFAULT_EXEMPT = ['**/test/**', '**/tests/**', '**/__tests__/**', '**/*.test.*', '**/*_test.*', '**/test_*.py',
                   '**/__snapshots__/**', '**/generated/**', '**/dist/**', '**/build/**']
-NEVER_GATED = ('docs/harness/', '.harness/')
-STATE = '.harness/guard-state.json'
-LOCK = '.harness/guard-state.lock'
-CHECKPOINT = '.harness/checkpoint.json'
-SEEN = '.harness/hooks-seen.json'
-PROBE = '.harness/probe.jsonl'
+NEVER_GATED = ('docs/.records/', '.claude/harness/.state/')
+STATE = '.claude/harness/.state/guard-state.json'
+LOCK = '.claude/harness/.state/guard-state.lock'
+CHECKPOINT = '.claude/harness/.state/checkpoint.json'
+SEEN = '.claude/harness/.state/hooks-seen.json'
+PROBE = '.claude/harness/.state/probe.jsonl'
 PROBE_CAP = 200_000  # bytes
 EVENT_NAMES = {'guard': 'PreToolUse', 'session-start': 'SessionStart', 'precompact': 'PreCompact'}
 MAX_SET = 15
@@ -56,7 +56,7 @@ LEAN_CTX_SHELL = {'ctx_shell': 'command', 'shell': 'command', 'ctx_execute': 'co
 LEAN_CTX_REFACTOR = {'rename', 'move', 'safe_delete', 'inline'}  # its other actions only read
 # Edits that need the user's approval. Claude Code: the ask rules in settings.harness.json (kept equal by a test).
 PROTECTED = ['**/.eslintrc*', '**/eslint.config.*', '**/.prettierrc*', '**/ruff.toml', '**/.flake8', '**/mypy.ini',
-             'docs/harness/checks.json', '.claude/settings*.json', '.agents/hooks.json', 'tools/harness/**']
+             '.claude/harness/checks.json', '.claude/settings*.json', '.agents/hooks.json', '.claude/harness/tools/**']
 AGY = False  # True while answering an Antigravity hook
 
 
@@ -178,7 +178,7 @@ def read_json(path, default):
 
 
 def exempt_globs(root):
-    data = read_json(root / 'docs/harness/checks.json', {})
+    data = read_json(root / '.claude/harness/checks.json', {})
     guard = data.get('guard') if isinstance(data, dict) else None
     globs = guard.get('exempt') if isinstance(guard, dict) else None
     if not isinstance(globs, list) or not all(isinstance(g, str) for g in globs):
@@ -239,7 +239,7 @@ def session_bucket(state, sid):
 
 
 def update_state(root, change):
-    """Run change(state) under .harness/guard-state.lock and save. None if the lock or write fails (fail open)."""
+    """Run change(state) under .claude/harness/.state/guard-state.lock and save. None if the lock or write fails (fail open)."""
     path, lock = root / STATE, root / LOCK
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -301,7 +301,7 @@ def gate_message(files, new_file, subagent, first):
     lines += [f'- {f}' for f in files]
     if first:
         lines.append('For files you will touch that are not changed yet: give their facts too, then run '
-                     '`python tools/harness/hooks.py ack <file> ...` once.')
+                     '`python .claude/harness/tools/hooks.py ack <file> ...` once.')
     return '\n'.join(lines)
 
 
@@ -376,12 +376,12 @@ def program(word):
 
 
 def ack_args(command):
-    """File arguments of every `<python> .../tools/harness/hooks.py ack ...` segment; backslashes kept."""
+    """File arguments of every `<python> .../.claude/harness/tools/hooks.py ack ...` segment; backslashes kept."""
     found = []
     try:
         for words in segments(command, posix=False):
             if (len(words) >= 3 and program(words[0]) in LAUNCHERS
-                    and words[1].strip('"\'').replace('\\', '/').endswith('tools/harness/hooks.py')
+                    and words[1].strip('"\'').replace('\\', '/').endswith('.claude/harness/tools/hooks.py')
                     and words[2] == 'ack'):
                 found += [w.strip('"\'') for w in words[3:]]
     except ValueError:
@@ -478,7 +478,7 @@ def shell(root, event):
             if reason:
                 return block(f'Harness: bypassing git hooks is not allowed ({reason}). Fix what the hook reports '
                              'instead. If this block is wrong, ask the user; they can turn the harness hooks off '
-                             '(see docs/harness/GUIDE.en.md).')
+                             '(see .claude/harness/GUIDE.en.md).')
     except ValueError as exc:
         warn(f'could not parse the command ({exc}); not checked')
     paths = ack_args(command)
@@ -516,7 +516,7 @@ def section(text, heading, limit=300):
 
 
 def select_session(root, event):
-    registry = read_json(root / 'docs/harness/registry.json', {})
+    registry = read_json(root / 'docs/.records/registry.json', {})
     records = registry.get('artifacts') if isinstance(registry, dict) else None
     sessions = [a for a in records or [] if isinstance(a, dict) and a.get('kind') == 'session'
                 and a.get('lifecycle', 'current') == 'current' and isinstance(a.get('path'), str)]
@@ -544,7 +544,7 @@ def select_session(root, event):
 
 
 def lesson_rows(root):
-    path = root / 'docs/harness/LESSONS.md'
+    path = root / 'docs/.records/LESSONS.md'
     try:
         rows = [l.strip() for l in path.read_text(encoding='utf-8').splitlines() if l.strip().startswith('|')]
     except OSError:
@@ -573,7 +573,7 @@ def lessons_context(root, paths=()):
                 matched.append(r)
         else:
             free_text += 1
-    text = f'Lessons: {len(rows)} in docs/harness/LESSONS.md'
+    text = f'Lessons: {len(rows)} in docs/.records/LESSONS.md'
     if free_text:
         text += f' ({free_text} with a free-text scope: read them when the task matches)'
     for r in matched[:5]:
@@ -589,11 +589,11 @@ def local_context_file(root, value):
 
 
 def scoped_sources(root, handover):
-    sources = {'docs/harness/PROJECT-MAP.md','docs/harness/POLICY.md','docs/harness/LESSONS.md'}
+    sources = {'docs/.records/PROJECT-MAP.md','.claude/harness/POLICY.md','docs/.records/LESSONS.md'}
     if not handover:
         return sorted(sources), [], [], []
     sources.add(handover['path'])
-    reg = read_json(root/'docs/harness/registry.json',{})
+    reg = read_json(root/'docs/.records/registry.json',{})
     records = reg.get('artifacts',[]) if isinstance(reg,dict) else []
     index = {a['id']:a for a in records or [] if isinstance(a,dict) and isinstance(a.get('id'),str)}
     task_id = handover.get('task')
@@ -645,7 +645,7 @@ def checkpoint_path(root, event, focused):
     if focused and isinstance(session_id,str) and session_id:
         import hashlib
         key = hashlib.sha256(session_id.encode('utf-8')).hexdigest()
-        return root/'.harness/checkpoints'/f'{key}.json'
+        return root/'.claude/harness/.state/checkpoints'/f'{key}.json'
     return root/CHECKPOINT
 
 
@@ -669,17 +669,17 @@ def session_start(root, event):
         parts.append('No handover matches this workspace and branch. Ask which task to resume.')
     else:
         parts.append('Harness: no session record yet. Run /harness-status to see where the project stands.')
-    runs = sorted((root / 'docs/harness/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
+    runs = sorted((root / 'docs/.records/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
     if runs and not scoped:
         resume = section(runs[0].read_text(encoding='utf-8', errors='replace'), 'Resume')
         if resume and not re.match(r'^(?:workflow\s+)?complete(?:d)?(?:\b|$)', resume, re.I):
             parts.append(f'Open workflow run {runs[0].parent.name}: {resume}')
-    checks = read_json(root / '.harness/check-state.json', {})
+    checks = read_json(root / '.claude/harness/.state/check-state.json', {})
     if isinstance(checks, dict) and (checks.get('last_failed') or checks.get('failures')):
         attempts = checks.get('failures', 0)
         detail = f' ({attempts} attempt(s))' if attempts else ''
         parts.append(f'Project checks failed in the last run{detail}. '
-                     'Run `python tools/harness/check.py` first.')
+                     'Run `python .claude/harness/tools/check.py` first.')
     point = {}
     if event.get('source') == 'compact' or (focused and event.get('source') == 'resume'):
         stored = read_json(checkpoint_path(root,event,focused),{})
@@ -727,7 +727,7 @@ def session_start(root, event):
 def precompact(root, event):
     import tempfile
     branch = git(root, 'rev-parse', '--abbrev-ref', 'HEAD')
-    runs = sorted((root / 'docs/harness/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
+    runs = sorted((root / 'docs/.records/runs').glob('*/run.md'), key=lambda p: p.stat().st_mtime, reverse=True)
     point = {'session_id': event.get('session_id'), 'time': time.strftime('%Y-%m-%dT%H:%M:%S'),
              'branch': branch.decode('utf-8', 'replace').strip() if branch else None,
              'changed': changed_files(root)[:30], 'run': runs[0].parent.name if runs else None}
@@ -757,7 +757,7 @@ def precompact(root, event):
 
 def mark_seen(root, agent, event_name):
     """Record that this hook ran, at most once a minute. Never fails: it is only a diagnostic."""
-    if os.environ.get('HARNESS_TRACE') != '1' or not (root / 'docs/harness').is_dir():
+    if os.environ.get('HARNESS_TRACE') != '1' or not (root / '.claude/harness').is_dir():
         return
     path, key = root / SEEN, f'{agent} {event_name}'
     try:
@@ -841,7 +841,7 @@ def session_title(root, event):
         return 0
     parts = [title_label(root.name) or 'Project', TITLE_COMMANDS[match[1]]]
     if match[2] and match[1] == 'harness-plan':
-        registry = read_json(root / 'docs/harness/registry.json', {})
+        registry = read_json(root / 'docs/.records/registry.json', {})
         records = registry.get('artifacts', []) if isinstance(registry, dict) else []
         if isinstance(records, list):
             for record in records:

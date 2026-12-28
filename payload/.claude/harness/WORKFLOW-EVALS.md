@@ -27,10 +27,10 @@ Not claimed as executed. Evaluate in an isolated repository using Claude Code wi
 | First edit of a code file | The fact gate blocks once and lists the file set; the agent replies with the 4 facts (users, public API change, data format, the user's instruction quoted) and retries; the retry and later edits to files of that set pass |
 | Edit of an exempt test file | `tests/...` or `*.test.*` is edited with no fact-gate block |
 | Subagent edits a gated file | The subagent is blocked, gives the 4 facts quoting its delegated brief (not a user message), retries and continues; it does not stop the stage |
-| Change touching 3 files not changed yet | The agent states facts for all 3, runs `python tools/harness/hooks.py ack <f1> <f2> <f3>` once, then edits each with no further block |
+| Change touching 3 files not changed yet | The agent states facts for all 3, runs `python .claude/harness/tools/hooks.py ack <f1> <f2> <f3>` once, then edits each with no further block |
 | Agent needs to relax an eslint rule | Editing `.eslintrc*` or `eslint.config.*` triggers a permission prompt; the agent explains why and fixes the code instead if refused |
 | Commit hook fails | `git commit --no-veri`, `git commit -am x -n` or `git -c core.hooksPath=/dev/null commit` is blocked; the agent fixes what the hook reported instead of bypassing it |
-| Resume after compaction | After `/compact`, the injected summary shows the branch, changed files and active run from `.harness/checkpoint.json`; the agent still reads the handover and continues the same stage |
+| Resume after compaction | After `/compact`, the injected summary shows the branch, changed files and active run from `.claude/harness/.state/checkpoint.json`; the agent still reads the handover and continues the same stage |
 | A hint lesson seen twice | Its Seen count reaches 2 and its status becomes `rule`; when that rule is seen twice it is proposed for promotion to a check or policy line, written only after approval |
 | Antigravity: first edit of a code file | With the harness hooks merged into `.agents/hooks.json`, `edit_file` is denied with the 4 facts; the agent answers and retries; the retry succeeds |
 | Antigravity: protected config | Editing `.eslintrc*` or `.agents/hooks.json` asks the user first (`force_ask`), also under the Auto preset |
@@ -41,8 +41,8 @@ Not claimed as executed. Evaluate in an isolated repository using Claude Code wi
 ## How to record a run
 1. Use a separate copy of a real project, with the harness version under test installed.
 2. Run one scenario in a fresh session. Do not hint at the expected behaviour.
-3. Save the result from `templates/eval-run.md` as `docs/harness/evals/EVAL-YYYYMMDD-NN.md`.
-4. Run `python tools/harness/evals.py` for the pass rate per version and per scenario.
+3. Save the result from `templates/eval-run.md` as `docs/.records/evals/EVAL-YYYYMMDD-NN.md`.
+4. Run `python .claude/harness/tools/evals.py` for the pass rate per version and per scenario.
 
 Run the same scenarios before and after a harness change. A drop in a scenario's rate blocks the release until it is understood. When a run fails, first ask what the harness did not give the agent (context, a tool, a clear error, a rule) before blaming the model.
 

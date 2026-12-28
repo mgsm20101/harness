@@ -1,6 +1,6 @@
 """Read-only version helper: finds the project's version, checks it is consistent, computes the next one.
 
-Change classes (see docs/harness/WORKFLOW.md): major -> MAJOR, feature -> MINOR, small -> PATCH, chore -> none.
+Change classes (see .claude/harness/WORKFLOW.md): major -> MAJOR, feature -> MINOR, small -> PATCH, chore -> none.
 Before 1.0.0 a breaking change bumps MINOR and features/fixes bump PATCH.
 Never writes files: harness-release applies the result.
 """

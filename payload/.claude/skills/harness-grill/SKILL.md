@@ -5,7 +5,7 @@ description: "Use when about to plan a feature, project or change, or whenever a
 
 # harness-grill
 
-Read `docs/harness/POLICY.md`, `docs/harness/PROJECT-MAP.md` (if present) and the project's own instructions first. This skill also works in a project without the harness: then skip the harness files and, at the finish, save the summary where the user asks (or keep it in the conversation) instead of the run folder and registry.
+Read `.claude/harness/POLICY.md`, `docs/.records/PROJECT-MAP.md` (if present) and the project's own instructions first. This skill also works in a project without the harness: then skip the harness files and, at the finish, save the summary where the user asks (or keep it in the conversation) instead of the run folder and registry.
 
 Run this skill in the main session only. Subagents cannot talk to the user, so they never grill. They list their open questions in their HARNESS-RESULT block instead, and the main session asks them here.
 
@@ -61,7 +61,7 @@ Skip a branch only when it truly does not apply, and record why.
 
 ## Finish
 1. Summarize the shared understanding in short sections: outcome, users, scope in/out, key decisions, assumptions, deferred items. Ask the user to confirm it or correct it.
-2. In draft-only or plan mode keep answers with IDs in chat and skip registration. Only with save authorization after planning, or for an explicitly requested standalone record, write `docs/harness/runs/<RUN-ID>/grill.md` (or `grill-<round>.md` for critique follow-ups) from `docs/harness/templates/grill.md`. Use one row per question, with IDs `Q-<nn>`. Each answer records its source: the user, a code path, or an assumption.
+2. In draft-only or plan mode keep answers with IDs in chat and skip registration. Only with save authorization after planning, or for an explicitly requested standalone record, write `docs/.records/runs/<RUN-ID>/grill.md` (or `grill-<round>.md` for critique follow-ups) from `.claude/harness/templates/grill.md`. Use one row per question, with IDs `Q-<nn>`. Each answer records its source: the user, a code path, or an assumption.
 3. Only after saving, register it as `kind: document` linked to the feature. The planner reads it, and requirements cite the `Q-` IDs they come from.
 
 Planning starts only after the user confirms the summary, or explicitly accepts the open items as assumptions.

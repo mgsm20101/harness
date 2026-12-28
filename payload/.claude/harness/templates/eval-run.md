@@ -1,7 +1,7 @@
 # Eval run
-Save as `docs/harness/evals/EVAL-YYYYMMDD-NN.md`. One file per scenario run. `tools/harness/evals.py` reads the fields below.
+Save as `docs/.records/evals/EVAL-YYYYMMDD-NN.md`. One file per scenario run. `.claude/harness/tools/evals.py` reads the fields below.
 
-- harness: 1.13.1
+- harness: 2.0.0
 - model: [model name]
 - tool: claude
 - scenario: [exact scenario name from WORKFLOW-EVALS.md]
