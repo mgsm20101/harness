@@ -68,8 +68,11 @@ def installed_tools(target, tool):
     tools = {tool}
     if (target / SKILLS_DIR['claude'] / 'harness-workflow/SKILL.md').is_file():
         tools.add('claude')
-    if tool == 'claude' and (target / SKILLS_DIR['codex'] / 'harness-workflow/SKILL.md').is_file():
-        tools.add('antigravity' if (target / AGENTS_DIR['antigravity'] / 'harness-critic.md').is_file() else 'codex')
+    if (target / SKILLS_DIR['codex'] / 'harness-workflow/SKILL.md').is_file():
+        if (target / AGENTS_DIR['antigravity'] / 'harness-critic.md').is_file():
+            tools.add('antigravity')
+        elif tool not in ('antigravity', 'any'):
+            tools.add('codex')
     return sorted(tools, key=lambda name: (name != tool, name))
 
 def capabilities(tool, scope, engine=None):

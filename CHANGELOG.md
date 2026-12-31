@@ -1,6 +1,14 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/.claude/harness/WORKFLOW.md`).
 
+## [2.1.1] - 2026-12-31
+Class: small. Symmetric multi-tool update detection and faster modular test suite.
+### Fixed
+- `installed_tools()` in `tools/install.py` now detects all installed tool layouts (`claude`, `antigravity`, `codex`) symmetrically during `--update`, regardless of which `--tool` flag was passed.
+- `test_pre_commit_template` and `test_hooks_and_commits_work_after_the_move` now skip cleanly when `sh` cannot execute in restricted environments (e.g., Windows sandbox) instead of failing with empty hook output.
+### Changed
+- Split the monolithic `tests/test_harness.py` into focused test modules (`tests/helpers.py`, `tests/test_install.py`, `tests/test_hooks.py`, `tests/test_layout.py`, `tests/test_danger.py`, `tests/test_enable.py`, `tests/test_routing.py`) and moved the 72-case `test_every_shell` matrix in-process with a 4-shell subprocess smoke test (~41% faster full test run).
+
 ## [2.1.0] - 2026-12-30
 Class: feature. The agent picks the skill from the user's words, and commands that destroy work are refused or asked about.
 ### Added
