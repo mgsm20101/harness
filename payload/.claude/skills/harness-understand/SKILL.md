@@ -1,6 +1,6 @@
 ---
 name: harness-understand
-description: "Use when first meeting a codebase, before planning work in an unfamiliar area, or when the project map is missing or stale: builds or refreshes docs/.records/PROJECT-MAP.md from the actual code."
+description: "Use when first meeting a codebase, before planning work in an unfamiliar area, or when the project map is missing or stale (افهم المشروع, اشرحلي المشروع كله): builds or refreshes docs/.records/PROJECT-MAP.md from the actual code."
 ---
 
 # harness-understand

@@ -1,5 +1,5 @@
 # Claude Code Project Harness Starter
-Version 2.0.0 • 2026-12-29 • Python 3.10+ • No third-party Python packages.
+Version 2.1.0 • 2026-12-30 • Python 3.10+ • No third-party Python packages.
 
 Reusable project/document governance, not an application framework. Original starter inspired by Spec Kit and Superpowers; neither is bundled or required. Existing project skills were not supplied and have NOT been audited. No claim of live Claude Code execution is made.
 
@@ -8,11 +8,13 @@ Reusable project/document governance, not an application framework. Original sta
 ## Install with npx (Node 18+, Python 3.10+, git)
 Run it inside your project. It asks which tool (Claude Code, Codex, Antigravity or any other agent) and where: this project (the full harness) or the tool for every project (the portable skills). It then previews, and installs after you confirm.
 ```powershell
-npx github:mgsm20101/harness#v2.0.0
+npx github:mgsm20101/harness#v2.1.0
 ```
-Without questions: `--tool claude|codex|antigravity|any`, `--scope project|user`, `--target DIR`, `--yes` (install without asking), `--dry-run` (preview only). Without a terminal and without `--yes`, it only previews.
+It also asks whether to turn on the rules and the guards now (`--enable rules,hooks`): your own content in those files stays.
+
+Without questions: `--tool claude|codex|antigravity|any`, `--scope project|user`, `--target DIR`, `--enable rules,hooks`, `--yes` (install without asking), `--dry-run` (preview only). Without a terminal and without `--yes`, it only previews.
 ```powershell
-npx github:mgsm20101/harness#v2.0.0 --tool claude --scope user --yes
+npx github:mgsm20101/harness#v2.1.0 --tool claude --scope user --yes
 ```
 
 ## Fast install (git or local folder)
@@ -25,10 +27,10 @@ npx github:mgsm20101/harness#v2.0.0 --tool claude --scope user --yes
 .\install.ps1 -Target D:\work\my-app -Apply
 ```
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.0.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.1.0 -Apply
 ```
 ```sh
-./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v2.0.0 --apply
+./install.sh --target ~/work/my-app --source https://github.com/mgsm20101/harness.git --ref v2.1.0 --apply
 ```
 
 `-Tool claude|codex|antigravity|any` picks the skills folder: `.claude/skills` for Claude, or `.agents/skills` for Codex and `any` (no subagents) and Antigravity (subagents converted into `.agents/agents`). `-Scope user` installs only the portable skills (today `harness-grill`) into `~/.claude/skills` or `~/.agents/skills`, with no `-Target`. The sh wrapper uses `--tool` and `--scope`.
@@ -47,21 +49,21 @@ python "/absolute/path/to/project/.claude/harness/tools/validate.py" --root "/ab
 
 On Windows use `py -3` instead of `python` if needed. The first command previews. The second creates missing files only. Any differing destination file aborts the entire preflight; identical files are skipped. There is no overwrite flag, deletion, Git operation, package installation, hook, or network operation. Installation is not transactional against concurrent writers: do not edit the destination while installing. On an I/O failure, inspect the printed created paths and rerun; existing files remain intact.
 
-New project: copy the relevant content of `.claude/harness/CLAUDE.fragment.md` into a new root `CLAUDE.md` (Claude Code) or `AGENTS.md` (any other agent) yourself. Existing project: review and merge the fragment into the existing file; never replace its instructions. The installer deliberately does not create or modify root CLAUDE.md or AGENTS.md.
+Turn on the rules and the guards with `--enable rules,hooks` (both are off without it). Rules go to `.claude/rules/harness.md` for Claude Code, or a marked block in `AGENTS.md` for other agents. Hooks are merged into `.claude/settings.json` or `.agents/hooks.json`. The preview lists these files, everything already in them stays, and `--rollback` undoes it. The installer never writes `CLAUDE.md`.
 
-Open your agent at the project root. Use `/harness-workflow` for the standalone feature/bug lifecycle (see `.claude/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md` (`.agents/skills/` for other agents), restart the session and inspect any skill-name collisions in other scopes.
+Open your agent at the project root and say what you want in your own words; it picks the skill. To choose one yourself, use `/harness-workflow` for the standalone feature/bug lifecycle (see `.claude/harness/WORKFLOW.md`), or `/harness-start`, then `/harness-feature` for a feature; `/harness-status` for status; `/harness-adr` for a decision; `/harness-evidence` to record verification; `/harness-close` to assess closure; `/harness-lifecycle` to organize artifacts; `/harness-handover` before changing sessions. If commands do not appear, check `.claude/skills/<name>/SKILL.md` (`.agents/skills/` for other agents), restart the session and inspect any skill-name collisions in other scopes.
 
 ## Package map
-- `payload/.claude/skills/`: nineteen project-scoped skills.
+- `payload/.claude/skills/`: twenty project-scoped skills.
 - `payload/.claude/agents/`: five stage subagents (explorer, planner, critic, implementer, reviewer) with a fixed `HARNESS-RESULT` return block.
 - `install.ps1`, `install.sh`: fast install from git or a local folder.
 - `payload/.claude/harness/`: policy, templates, integration guide and examples.
 - `payload/.claude/harness/tools/validate.py`: read-only structural and closure checks; `--audit` checks the harness setup and settings security.
-- `payload/.claude/harness/tools/hooks.py`: Claude Code hooks (fact gate, git hook-bypass block, session memory, compaction checkpoint).
+- `payload/.claude/harness/tools/hooks.py`: Claude Code hooks (fact gate, git hook-bypass block, session memory, compaction checkpoint). `danger.py`, next to it, decides which commands are refused or asked about.
 - `payload/.claude/harness/tools/scan.py`: read-only drift report (missing, unregistered, changed, stale).
 - `payload/.claude/harness/tools/version.py`: read-only version finder and next-version calculator.
 - `VERSION`, `CHANGELOG.md`: this package's own version and history.
-- `tools/install.py`: dry-run-first additive installer. `tools/migrate.py`: the move from the 1.x layout.
+- `tools/install.py`: dry-run-first additive installer. `tools/migrate.py`: the move from the 1.x layout. `tools/enable.py`: turning on the rules and hooks.
 - `tests/test_harness.py`: isolated regression checks; run `python -m unittest discover -s tests -v`.
 - `SOURCES.md`: reference URLs and adaptation boundaries.
 - `VERIFICATION.md`: actual package checks and limitations.
@@ -78,6 +80,13 @@ Update an existing install with the same npx command (it detects the install), o
 - Line endings are ignored when comparing, so an old CRLF checkout still counts as untouched.
 
 There is no force mode. Back up or commit your own work according to project policy before manual changes. Keep customized files. Removal is manual and limited to files you have inspected; never delete governed project records merely to uninstall skills. No automatic cleanup or archive moves.
+
+## Version 2.1: say what you want, without losing work
+- **No skill names needed.** The agent works out from your words whether you want a feature, a staged system, a task for later, a bug fix, a small edit, progress or just an answer. If two meanings lead to different work it asks one question.
+- **Destructive commands.** Deleting a drive, the home or project folder or `.git`, a force push and `DROP DATABASE` are refused. Deleting a folder, `git reset --hard`, `git clean`, dropping tables and similar ask you first and show what would be lost. Ordinary work, such as deleting `node_modules`, is not interrupted.
+- **Turned on by the installer**, with your approval: `--enable rules,hooks`.
+
+النسخة 2.1: قول اللي عايزه بكلامك والـ agent يختار المهارة. الأوامر المدمرة إما ممنوعة أو بيسألك قبلها ويوريك هتخسر إيه. والتفعيل بقى من المثبّت نفسه بعد موافقتك.
 
 ## Version 2.0: a clean project folder
 - A new install adds only the agent folder. The harness is in `.claude/harness/` (Claude Code) or `.agents/harness/` (other agents), one per project even with two agents.

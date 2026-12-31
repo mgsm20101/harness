@@ -1,6 +1,6 @@
 ---
 name: harness-workflow
-description: "Use when running or resuming a standalone feature or bug lifecycle from requirements through classification, planning, SWOT refinement, implementation, tests, review, closure and release."
+description: "Use when the user wants something built or changed. The default entry for any request to build or change something, even when the user names no skill: a new capability (ضيف, اعمل, عايز, add, build), a change in behavior (غيّر طريقة, عدّل الحساب), a whole system in stages (عايز نظام كامل), a task for later (بعدين نعمل), or continuing earlier work (كمّل, resume). Chooses the route by size and risk, then runs it: questions, plan, approval, implementation, tests, review, closure and release. Not for a question, a broken behavior (harness-bug) or a text-only edit."
 ---
 
 # harness-workflow
@@ -8,6 +8,26 @@ description: "Use when running or resuming a standalone feature or bug lifecycle
 For planning or inspection only, use **draft-only** mode. This overrides every later write instruction, including nested skills. Keep run, classification, interviews and stage results in chat through step 3. Apply this on resume too. If told to stop after a denial, report it immediately without retrying or delegating.
 
 Read `.claude/harness/POLICY.md`, `.claude/harness/WORKFLOW.md` and the relevant existing project instructions first. This harness is self-contained: do not discover, install or invoke Spec Kit or Superpowers.
+
+## Choose the route first
+Work out what the user wants from their own words and the project. They do not have to name a skill or a class.
+
+| The request | Route |
+|---|---|
+| New capability or changed behavior | the full run below |
+| A whole system, or more than one independently useful result | write the stages in `docs/ROADMAP.md` (`.claude/harness/templates/roadmap.md`), each with a result the user can see; get the split approved; then run only the first stage |
+| "Later", "after this", "next version" | one row under Later in `docs/ROADMAP.md`, tell the user it is noted, and stop. No spec and no code |
+| Something broken | harness-bug |
+| Only a plan | harness-plan, and stop after approval |
+| Text, name, comment or format, no behavior change | make the edit, run the checks, report. No interview, no records |
+| Progress | harness-status |
+| Question | answer it |
+
+- Clear: say your understanding in one line ("Understood: a new PDF export for reports") and continue.
+- Two readings that lead to different work, for example a small label or a whole feature: ask one question with choices, recommended first. One question, not a list; the interview comes later if the route needs it.
+- Look in the code and the records before asking. Never ask what they answer.
+- If the user corrects the route, switch at once and keep the answers you have.
+- Two requests in one message: name both, do the one that unblocks the other first.
 
 ## You are the orchestrator
 The main session that runs this skill is the only orchestrator. Subagents cannot start other subagents, so never ask one to coordinate the workflow. You own the run record, the registry and every user-facing decision; subagents do one stage each and return.

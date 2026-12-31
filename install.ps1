@@ -23,6 +23,8 @@
   .\install.ps1 -Target D:\work\my-app -Tool any -Apply     # any other agent that reads AGENTS.md and .agents/skills
 .EXAMPLE
   .\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v1.9.0 -Update -Apply   # update an existing install
+.EXAMPLE
+  .\install.ps1 -Target D:\work\my-app -Enable rules,hooks -Apply   # also turn on the rules and the guards; your own content stays
 #>
 param(
     [string]$Target,
@@ -30,6 +32,7 @@ param(
     [string]$Ref,
     [ValidateSet('claude', 'codex', 'antigravity', 'any')][string]$Tool = 'claude',
     [ValidateSet('project', 'user')][string]$Scope = 'project',
+    [string[]]$Enable = @(),
     [switch]$Update,
     [switch]$Apply
 )
@@ -67,6 +70,7 @@ try {
     $installArgs = $pyArgs + @($installer, '--tool', $Tool, '--scope', $Scope)
     if ($Target) { $installArgs += @('--target', $Target) }
     if ($Update) { $installArgs += '--update' }
+    if ($Enable) { $installArgs += @('--enable', ($Enable -join ',')) }
     if ($Apply) { $installArgs += '--apply' }
     & $pyExe @installArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -76,14 +80,12 @@ try {
         $engine = '.claude/harness'
         if (-not (Test-Path -LiteralPath (Join-Path $Target "$engine/HARNESS-VERSION"))) { $engine = '.agents/harness' }
         & $pyExe @($pyArgs + @('-B', (Join-Path $Target "$engine/tools/validate.py"), '--root', $Target))
-        if ($Tool -eq 'codex') {
-            Write-Host "Next: merge $engine/CLAUDE.fragment.md into the project AGENTS.md, then restart Codex."
-        } elseif ($Tool -eq 'any') {
-            Write-Host "Next: merge $engine/CLAUDE.fragment.md into the project AGENTS.md, restart your agent, then ask it to run harness-start."
-        } elseif ($Tool -eq 'antigravity') {
-            Write-Host 'Next: run /harness-start in Antigravity; it merges CLAUDE.fragment.md into AGENTS.md and hooks.antigravity.json into .agents/hooks.json.'
+        $app = @{ claude = 'Claude Code'; codex = 'Codex'; antigravity = 'Antigravity'; any = 'your agent' }[$Tool]
+        $instructions = if ($Tool -eq 'claude') { 'CLAUDE.md' } else { 'AGENTS.md' }
+        if (($Enable -join ',') -match 'rules') {
+            Write-Host "Next: restart $app, then just say what you want."
         } else {
-            Write-Host "Next: merge $engine/CLAUDE.fragment.md into the project CLAUDE.md, then restart Claude Code."
+            Write-Host "Next: run this again with -Update -Enable rules,hooks -Apply to turn on the rules and the guards, or merge $engine/CLAUDE.fragment.md into $instructions yourself. Then restart $app."
         }
     } else {
         Write-Host 'Preview only. Rerun with -Apply to install.'

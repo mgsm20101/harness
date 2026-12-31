@@ -1,6 +1,6 @@
 ---
 name: harness-implement
-description: "Use when implementing an authorized plan or diagnosing and fixing a defect with evidence-based testing, without external workflow plugins."
+description: "Use when implementing an already approved plan or task, or fixing a defect whose cause is known (نفّذ الخطة, ابدأ التنفيذ), with evidence-based testing. A new request without a plan goes to harness-workflow."
 ---
 
 # harness-implement
@@ -20,6 +20,11 @@ The same failure gets at most **3 fix attempts**. Count an attempt each time you
 4. Suggest `/harness-learn`.
 
 A new, different failure starts its own count. Run `python .claude/harness/tools/check.py` for the project's listed checks; in Claude Code, a Stop hook can run it for you (see `.claude/harness/settings.harness.json`).
+
+## Smallest safe change
+- Change only the lines the task needs. Do not rewrite a file, rename, reformat or upgrade on the way.
+- Do not remove code, data, a test or a file to make a failure disappear. If you do not know why something is there, look at its history (`git log -S`, callers) or ask.
+- Commands that destroy work are refused or ask the user (`.claude/harness/tools/danger.py`). Say exactly what would be lost, and do not look for another way to do a refused action.
 
 ## Red → green → refactor
 

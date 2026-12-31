@@ -1,6 +1,6 @@
 {
   "name": "claude-project-harness",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Installs the project harness (skills, agents, policy, templates, tools) into a project, or its portable skills into Claude Code or Codex.",
   "license": "UNLICENSED",
   "bin": {
@@ -10,6 +10,7 @@
     "bin/",
     "tools/install.py",
     "tools/migrate.py",
+    "tools/enable.py",
     "tools/known_hashes.json",
     "payload/",
     "VERSION",

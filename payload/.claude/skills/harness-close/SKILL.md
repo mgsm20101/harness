@@ -1,6 +1,6 @@
 ---
 name: harness-close
-description: "Use when evaluating feature completion, accepting closure or reopening a previously closed feature."
+description: "Use when evaluating feature completion, accepting closure or reopening a previously closed feature (اقفل الميزة, خلصنا منها, افتحها تاني)."
 ---
 
 # harness-close

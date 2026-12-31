@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 2.0 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 2.1 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open with an AI coding agent: Claude Code, Antigravity, Codex, Cursor and others ([AGENTS-COMPAT.md](AGENTS-COMPAT.md) shows what each one gets). This guide says "Claude" for short; read it as your agent. The harness gives it a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.0.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.1.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,15 +33,16 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v2.0.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v2.1.0`. It asks:
 1. Which tool: Claude Code, Codex, Antigravity or any other agent.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
+3. What to turn on now: automatic skills and guards (recommended), automatic skills only, or nothing.
 
 It shows what it will write and installs only after you answer `y`. To skip the questions, add `--tool claude|codex|antigravity|any --scope project|user --yes`. Node 18+, Python 3.10+ and git are required.
 
 **Which tool, and where.**
 - `-Tool claude` (default): skills go in `.claude/skills/`, agents in `.claude/agents/`.
-- `-Tool codex`: skills go in `.agents/skills/`. The Claude subagents are skipped, so Codex runs every stage itself (`mode: inline`). Merge the fragment into `AGENTS.md` instead of `CLAUDE.md`.
+- `-Tool codex`: skills go in `.agents/skills/`. The Claude subagents are skipped, so Codex runs every stage itself (`mode: inline`). Its rules go into `AGENTS.md`.
 - `-Tool antigravity` and `-Tool any`: see "Antigravity" and "Any other agent" in section 9.
 - `-Scope project` (default): the full harness, in the folder given by `-Target`.
 - `-Scope user`: only the skills that work without the project files (today `harness-grill`). They go into `~/.claude/skills` (Claude), `~/.agents/skills` (Codex and `any`) or `~/.gemini/config/skills` (Antigravity) and are available in every project. The rest of the harness needs the project files, so the installer lists it as not installed.
@@ -53,16 +54,34 @@ It shows what it will write and installs only after you answer `y`. To skip the 
 ```
 
 **After installing:**
-1. Merge `.claude/harness/CLAUDE.fragment.md` into your project's `CLAUDE.md` for Claude Code, or `AGENTS.md` for any other agent (create it if missing). Never replace existing instructions.
+1. If you did not turn on the rules and guards during the install, run it again with `--update --enable rules,hooks --apply` (`-Update -Enable rules,hooks -Apply` in PowerShell). What it writes:
+   - Rules: `.claude/rules/harness.md` for Claude Code, or a marked block in `AGENTS.md` for other agents. `CLAUDE.md` is never touched.
+   - Hooks: added to `.claude/settings.json` or `.agents/hooks.json`.
+
+   The preview lists these files, your own content in them stays, and `--rollback` undoes it.
 2. Restart your agent in the project so it discovers the skills and agents.
 3. Type `/harness` and check that the `harness-*` commands appear.
 
 ## 4. Your first session
 1. `/harness-understand`: Claude reads the code and writes `docs/.records/PROJECT-MAP.md` (stack, folders, entry points, commands, conventions, unknowns). Review the Unknowns section and answer what you can.
 2. `/harness-start`: Claude records the governance baseline: existing specs, plans and ADRs are registered where they already are, not copied.
-3. Start real work with `/harness-workflow <your request>`.
+3. Start real work: say what you want in your own words (next section).
 
 ## 5. Everyday flows
+**Just say it.** You do not need to know the skill names. With the rules turned on, the agent decides from your words, in any language:
+
+| You say | What happens |
+|---|---|
+| "Add PDF export" | questions, plan, your approval, then the work |
+| "I need a complete stock system" | split into stages in `docs/ROADMAP.md`; only the first one is planned in detail |
+| "Later we should add notifications" | noted in `docs/ROADMAP.md`, nothing is built |
+| "The button does not work" | reproduce, find the cause, fix, test |
+| "Change this text" | done directly, then checked |
+| "Where are we?" | a status report |
+| "Why does the code do this?" | an answer, no files |
+
+It tells you in one line how it understood you. If your words have two meanings that lead to different work, it asks one question. If it understood wrong, say so and it switches. You can still name a skill yourself, as in the examples below.
+
 **New feature.**
 `/harness-workflow Add CSV export to the orders page`
 Claude first interviews you (see "Grill me" below), then plans, runs the SWOT refinement loop, and shows you the final plan. After you approve, it implements with tests, gets a review, records evidence and asks you to accept closure.
@@ -233,10 +252,10 @@ A read-only audit of your setup, across the project, local and user settings:
 `--json` gives the same data for tools, and `--home DIR` sets where the user settings are read. Exit code 1 only for a security finding. `/harness-status` and `/harness-start` run it.
 
 ### Automatic checks and safety rules (Claude Code)
-`.claude/harness/settings.harness.json` holds the permission rules and the hooks. Run `/harness-start` and approve the merge into `.claude/settings.json`. Your own settings are kept.
+`.claude/harness/settings.harness.json` holds the permission rules and the hooks. `--enable hooks` or `/harness-start` merges them into `.claude/settings.json` after you approve. Your own settings are kept.
 - **A Stop hook.** Before Claude finishes, it runs `check.py`. If a check fails, Claude gets the error and fixes it first. After 3 failed attempts in one turn, it stops and tells you, instead of looping.
 - **Permission rules:**
-  - blocked: `rm -rf`, force push, `git reset --hard`, and reading `.env`, `secrets/` and key files;
+  - blocked: force push, and reading `.env`, `secrets/` and key files;
   - asks you first: `git push`, publishing and deploying;
   - allowed without asking: the harness tools.
 
@@ -259,6 +278,17 @@ Then it retries, and the edit goes through.
 - To turn off only the gate: `"guard": {"exempt": ["**"]}`.
 
 The gate checks that the facts were given, not that they are true. Read them.
+
+**Destructive commands.** The command is read before it runs, in Bash, PowerShell, lean-ctx and Antigravity:
+
+| Answer | Commands |
+|---|---|
+| Refused | deleting a drive, the home folder, the whole project, `.git` or a system folder; `git push --force`; `DROP DATABASE`; formatting a disk |
+| Asks you, and shows what would be lost | deleting a folder or many files; `git reset --hard`, `git clean`, `git checkout .` and `git restore` when there are uncommitted changes; deleting an unmerged branch or a remote one; `DROP TABLE`, `TRUNCATE`, `DELETE` or `UPDATE` without `WHERE`; Docker volumes; `terraform destroy`; cloud and cluster deletes |
+| Asks you | a change that removes more than half of a file longer than 50 lines (Claude Code and lean-ctx) |
+| Not interrupted | deleting one file, `node_modules`, caches, build output that git ignores, and temporary folders |
+
+If you really need a refused command, run it yourself. Limits: it reads the text of the command. A script that deletes from the inside, an alias, or a command built while running is not seen, and the check lets a command pass if it cannot read it. Git and backups stay your real protection. If your `.claude/settings.json` still has the older deny rules for `rm -rf` and `git reset --hard`, they refuse those commands before this question; remove them if you prefer to be asked.
 
 **No skipping git hooks.** Commands that skip git hooks are blocked: `--no-verify` (or a shortening such as `--no-veri`), `-n` inside a `git commit` flag group such as `-am x -n`, and `-c core.hooksPath=...` or `--config-env core.hooksPath`. Claude fixes what the hook reports instead. This reads the command text, so it is best-effort; the deny rules are a second layer.
 
@@ -319,9 +349,9 @@ For diagnostics only, start a session with `HARNESS_TRACE=1` and run `python .cl
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v2.0.0
+  npx github:mgsm20101/harness#v2.1.0
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v2.0.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v2.1.0 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.claude/harness/.state/updates/<date>/backup/`.
@@ -329,13 +359,13 @@ For diagnostics only, start a session with `HARNESS_TRACE=1` and run `python .cl
   - `checks.json` and everything in `docs/` are your project data and are never replaced.
   - `.claude/harness/HARNESS-VERSION` shows the installed version.
 
-  After the update, check `CLAUDE.fragment.md` for new lines to bring into your `CLAUDE.md` or `AGENTS.md`, then restart your agent. Git ignores `.claude/harness/.state/updates/`; delete it when you no longer need the backups.
+  Rules that the installer turned on are updated with the rest. If you merged `CLAUDE.fragment.md` by hand, use `--enable rules` and remove your older copy. Then restart your agent. Git ignores `.claude/harness/.state/updates/`; delete it when you no longer need the backups.
 - **From 1.x to 2.x.** The same command also moves the project to the new layout. `docs/harness/` and `tools/harness/` go away: the harness moves into the agent folder, records into `docs/.records/`, and each feature's spec, plan and tasks into `docs/features/`.
   - The preview lists every move and every line it will change in your files (settings, git hook, CI, links, scripts). Nothing is written before you confirm.
   - A script you changed or added in `tools/harness/` stays there and is listed.
   - If a check after the move fails, the project is restored by itself. To undo it later, use `--rollback` (below).
   - **Restart your agent right after it.** A session that was open may still call the old hook paths, and Claude Code then blocks its tools.
-- **Remove.** Delete only the harness files you have checked (`.claude/skills/harness-*`, `.claude/agents/harness-*`, `.claude/harness/`). Remove the hooks first (next point), or they will block the agent. Keep `docs/.records/` if you want the history.
+- **Remove.** Delete only the harness files you have checked (`.claude/skills/harness-*`, `.claude/agents/harness-*`, `.claude/rules/harness.md` or the marked block in `AGENTS.md`, `.claude/harness/`). Remove the hooks first (next point), or they will block the agent. Keep `docs/.records/` if you want the history.
 - **Remove only the hooks.** In `.claude/settings.json` delete every hook entry that runs a script in `.claude/harness/tools/` (`hooks.py` and `check.py`; in Antigravity: `.agents/hooks.json`), and the harness ask and deny rules. Then run `python .claude/harness/tools/validate.py --audit` to confirm they are gone.
 
 ## 12. Troubleshooting

@@ -1,6 +1,6 @@
 ---
 name: harness-review
-description: "Use when reviewing an implementation against its requirements and checking code or test quality before standalone feature closure."
+description: "Use when reviewing an implementation, a diff or code quality against its requirements (راجع الكود, راجع التعديل, review this)."
 ---
 
 # harness-review

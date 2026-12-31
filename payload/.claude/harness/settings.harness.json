@@ -25,11 +25,8 @@
       "Edit(/.claude/harness/tools/**)"
     ],
     "deny": [
-      "Bash(rm -rf *)",
       "Bash(git push --force *)",
       "Bash(git push -f *)",
-      "Bash(git reset --hard *)",
-      "Bash(git clean -fd *)",
       "Bash(git commit *--no-verify*)",
       "Bash(git push *--no-verify*)",
       "Read(**/.env)",

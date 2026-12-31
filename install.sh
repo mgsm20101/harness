@@ -1,15 +1,17 @@
 #!/bin/sh
 # Quick install of the harness, from a git repository or a local folder.
 # Usage: ./install.sh [--target DIR] [--source GIT_URL|DIR] [--ref BRANCH_OR_TAG]
-#                     [--tool claude|codex|antigravity|any] [--scope project|user] [--update] [--apply]
+#                     [--tool claude|codex|antigravity|any] [--scope project|user] [--update]
+#                     [--enable rules,hooks] [--apply]
 # --scope project (default) needs --target. --scope user installs the portable skills
 # into ~/.claude/skills (claude), ~/.agents/skills (codex, any) or ~/.gemini/config/skills (antigravity).
 # Without --apply it only previews. A plain install never overwrites; any differing file aborts.
 # --update updates an existing install: untouched harness files are replaced (backed up), changed ones are kept
 # and their new version is staged in <agent folder>/harness/.state/updates/. A 1.x project is moved to the 2.x layout.
+# --enable turns on the rules (.claude/rules/harness.md or a block in AGENTS.md) and the hooks; your own content stays.
 set -eu
 
-target='' source=$(cd "$(dirname "$0")" && pwd) ref='' apply='' tool=claude scope=project update=''
+target='' source=$(cd "$(dirname "$0")" && pwd) ref='' apply='' tool=claude scope=project update='' enable=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) target=$2; shift 2 ;;
@@ -17,6 +19,7 @@ while [ $# -gt 0 ]; do
     --ref) ref=$2; shift 2 ;;
     --tool) tool=$2; shift 2 ;;
     --scope) scope=$2; shift 2 ;;
+    --enable) enable=$2; shift 2 ;;
     --apply) apply=--apply; shift ;;
     --update) update=--update; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
@@ -52,6 +55,7 @@ set -- --tool "$tool" --scope "$scope"
 if [ -n "$target" ]; then set -- "$@" --target "$target"; fi
 if [ -n "$apply" ]; then set -- "$@" --apply; fi
 if [ -n "$update" ]; then set -- "$@" --update; fi
+if [ -n "$enable" ]; then set -- "$@" --enable "$enable"; fi
 "$py" "$root/tools/install.py" "$@"
 if [ -z "$apply" ]; then
   echo 'Preview only. Rerun with --apply to install.'
@@ -61,12 +65,16 @@ else
   engine=.claude/harness
   [ -f "$target/$engine/HARNESS-VERSION" ] || engine=.agents/harness
   "$py" -B "$target/$engine/tools/validate.py" --root "$target"
+  instructions=AGENTS.md
+  if [ "$tool" = claude ]; then instructions=CLAUDE.md; fi
   case "$tool" in
-    codex) instructions=AGENTS.md; app=Codex ;;
-    antigravity) instructions=AGENTS.md; app=Antigravity ;;
-    any) instructions=AGENTS.md; app='your agent' ;;
-    *) instructions=CLAUDE.md; app='Claude Code' ;;
+    codex) app=Codex ;;
+    antigravity) app=Antigravity ;;
+    any) app='your agent' ;;
+    *) app='Claude Code' ;;
   esac
-  echo "Next: merge $engine/CLAUDE.fragment.md into the project $instructions, then restart $app."
-  if [ "$tool" = antigravity ]; then echo "Then run /harness-start to merge $engine/hooks.antigravity.json into .agents/hooks.json."; fi
+  case ",$enable," in
+    *,rules,*) echo "Next: restart $app, then just say what you want." ;;
+    *) echo "Next: run this again with --update --enable rules,hooks --apply to turn on the rules and the guards, or merge $engine/CLAUDE.fragment.md into $instructions yourself. Then restart $app." ;;
+  esac
 fi

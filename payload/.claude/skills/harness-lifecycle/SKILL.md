@@ -1,6 +1,6 @@
 ---
 name: harness-lifecycle
-description: "Use when organizing project artifacts, reviewing retention, superseding records or logically archiving completed documentation."
+description: "Use when organizing project artifacts, reviewing retention, superseding records or logically archiving completed documentation (نظّم المستندات, أرشف القديم)."
 ---
 
 # harness-lifecycle

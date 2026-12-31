@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // npx front end for tools/install.py. Asks where to install, previews, then installs on confirmation.
-// Usage: npx github:mgsm20101/harness [--tool claude|codex|antigravity|any] [--scope project|user] [--target DIR] [--yes] [--dry-run]
+// Usage: npx github:mgsm20101/harness [--tool claude|codex|antigravity|any] [--scope project|user] [--target DIR] [--enable rules,hooks] [--yes] [--dry-run]
 'use strict';
 const { spawnSync } = require('child_process');
 const path = require('path');
@@ -17,7 +17,8 @@ const APP = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity',
 // The harness lives in one folder per project; a second agent reuses the one that is already there.
 const ENGINES = ['.claude/harness', '.agents/harness'];
 const engineOf = target => ENGINES.find(e => fs.existsSync(path.join(target, e, 'HARNESS-VERSION')));
-const INSTRUCTIONS = { claude: 'CLAUDE.md', codex: 'AGENTS.md', antigravity: 'AGENTS.md', any: 'AGENTS.md' };
+const RULES = { claude: '.claude/rules/harness.md', codex: 'a block in AGENTS.md', antigravity: 'a block in AGENTS.md', any: 'a block in AGENTS.md' };
+const HOOKS = { claude: '.claude/settings.json', antigravity: '.agents/hooks.json' };
 
 function fail(message, code = 1) {
   console.error(`harness: ${message}`);
@@ -25,7 +26,7 @@ function fail(message, code = 1) {
 }
 
 function parseArgs(argv) {
-  const opts = { tool: null, scope: null, target: null, yes: false, dryRun: false, update: false };
+  const opts = { tool: null, scope: null, target: null, yes: false, dryRun: false, update: false, enable: null };
   const takeValue = (i, name) => {
     if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) fail(`${name} needs a value`, 2);
     return argv[i + 1];
@@ -36,17 +37,20 @@ function parseArgs(argv) {
     else if (arg === '--tool') opts.tool = takeValue(i++, arg);
     else if (arg === '--scope') opts.scope = takeValue(i++, arg);
     else if (arg === '--target') opts.target = takeValue(i++, arg);
+    else if (arg === '--enable') opts.enable = takeValue(i++, arg);
     else if (arg === '--yes' || arg === '-y') opts.yes = true;
     else if (arg === '--dry-run') opts.dryRun = true;
     else if (arg === '--update' || arg === 'update') opts.update = true;
     else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: harness [--tool claude|codex|antigravity|any] [--scope project|user] [--target DIR] [--update] [--yes] [--dry-run]\n' +
+      console.log('Usage: harness [--tool claude|codex|antigravity|any] [--scope project|user] [--target DIR] [--update] [--enable rules,hooks] [--yes] [--dry-run]\n' +
         '  project: the full harness into the target folder (default: current folder)\n' +
         '  user:    portable skills into ~/.claude/skills (claude), ~/.agents/skills (codex, any)\n' +
         '           or ~/.gemini/config/skills (antigravity)\n' +
         '  any:     every other agent that reads AGENTS.md and .agents/skills (Cursor, Copilot, OpenCode, ...)\n' +
         '  update:  chosen automatically when the harness is already there; untouched files are replaced\n' +
         '           (backed up), files you changed are kept and the new version is staged for you to merge; a 1.x project is moved to the 2.x layout\n' +
+        '  enable:  rules = the agent picks the skill from your words; hooks = it is stopped before destructive commands.\n' +
+        '           Your own content in those files stays, and the change can be rolled back\n' +
         'Without options it asks. --dry-run only previews. --yes installs without asking.');
       process.exit(0);
     } else fail(`unknown argument: ${arg}`, 2);
@@ -116,10 +120,19 @@ async function main() {
       console.log('The harness is already installed here: updating it.');
     }
 
+    if (opts.scope === 'project' && opts.enable === null && interactive) {
+      const hooks = HOOKS[opts.tool];
+      const choices = hooks ? ['rules,hooks', 'rules', ''] : ['rules', ''];
+      opts.enable = await ask(rl, 'Turn on now? What you already have in these files stays.\n' +
+        (hooks ? `  1) Automatic skills and guards against destructive commands (${RULES[opts.tool]} and ${hooks})\n  2) Automatic skills only\n  3) Nothing, I will do it myself\n`
+          : `  1) Automatic skills (${RULES[opts.tool]})\n  2) Nothing, I will do it myself\n`) + 'Choice [1]: ', choices);
+    }
+
     const python = findPython();
     const base = [INSTALLER, '--tool', opts.tool, '--scope', opts.scope];
     if (opts.target) base.push('--target', opts.target);
     if (opts.update) base.push('--update');
+    if (opts.enable) base.push('--enable', opts.enable);
 
     if (run(python, base) !== 0) process.exit(1);  // preview, writes nothing
     if (opts.dryRun) return;
@@ -134,10 +147,10 @@ async function main() {
     } else {
       const engine = engineOf(opts.target);
       run(python, ['-B', path.join(opts.target, engine, 'tools', 'validate.py'), '--root', opts.target]);
-      const what = opts.update ? `Check ${engine}/CLAUDE.fragment.md for changes and update` : `Merge ${engine}/CLAUDE.fragment.md into`;
-      const staged = opts.update ? `, merge any files staged in ${engine}/.state/updates/` : '';
-      console.log(`Next: ${what} the project ${INSTRUCTIONS[opts.tool]}${staged}, then restart ${APP[opts.tool]}.`);
-      if (opts.tool === 'antigravity') console.log(`Then run /harness-start in Antigravity to merge ${engine}/hooks.antigravity.json into .agents/hooks.json.`);
+      const staged = opts.update ? `If files were staged in ${engine}/.state/updates/, merge them. ` : '';
+      console.log((opts.enable || '').includes('rules')
+        ? `Next: ${staged}Restart ${APP[opts.tool]}, then just say what you want.`
+        : `Next: ${staged}To turn on the rules and the guards run this again with --enable rules,hooks, or merge ${engine}/CLAUDE.fragment.md into ${opts.tool === 'claude' ? 'CLAUDE.md' : 'AGENTS.md'} yourself. Then restart ${APP[opts.tool]}.`);
     }
   } finally {
     if (rl) rl.close();

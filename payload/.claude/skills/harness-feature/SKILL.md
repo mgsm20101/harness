@@ -1,6 +1,6 @@
 ---
 name: harness-feature
-description: "Use when registering or updating a feature and its requirement-to-task traceability; not for implementing application code."
+description: "Use when registering or updating the records of a feature and its requirement-to-task links; not for building a feature (harness-workflow does that)."
 ---
 
 # harness-feature

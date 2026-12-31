@@ -1,6 +1,6 @@
 ---
 name: harness-release
-description: "Use when shipping closed work as a new version: picks MAJOR, MINOR or PATCH from the change class of each closed feature (big feature, small function, breaking change), updates every version file and the CHANGELOG, verifies the release and asks before tagging."
+description: "Use when shipping closed work as a new version (طلّع إصدار, انشر النسخة, release): picks MAJOR, MINOR or PATCH from the change class of each closed feature, updates every version file and the CHANGELOG, verifies the release and asks before tagging."
 ---
 
 # harness-release

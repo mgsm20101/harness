@@ -1,4 +1,13 @@
 # Verification
+2.1.0 (2026-12-30): routing from the user's words, the check for destructive commands, `--enable`. 150 unittest checks pass on Windows (Python 3.12), including:
+- commands are only read, never run: about 45 refused, 55 asked and 60 ordinary ones, among them quotes, comments, heredocs, `cd`, nested shells and Arabic file names. A shorter table gives the same answer from Bash, PowerShell, `ctx_shell` and Antigravity input.
+- `--enable`: user settings, line endings, indentation and Arabic text are kept; broken JSON stops before any write; a second run changes nothing; rollback restores the user's files byte for byte; the installed hook command runs and refuses.
+- an `AGENTS.md` block from 2.0.0 is updated, and one the project changed is kept.
+
+Routing: 40 sentences in Arabic and English (`tests/routing-cases.json`) were given to two models (Claude Sonnet and Claude Haiku) with the rules and skill descriptions only. Both chose the expected route for all 40, with one question for each of the 3 unclear ones. The sentences and the rules have the same author and some wording overlaps, and the models chose a label instead of doing the work, so real sessions may do worse.
+
+Not tested: a live Claude Code or Antigravity session, so how the question looks to the user, and `.claude/rules/harness.md` being loaded, were not observed; the check on Linux and macOS; the questions `npx` asks in a real terminal. The open items of 2.0.0 below still apply.
+
 2.0.0 (2026-12-29): the harness moves into the agent folder. 131 unittest checks pass on Windows (Python 3.12), including:
 - a new install for each of the four tools adds only `.claude` or `.agents`; two agents share one harness folder in either order; an ignored agent folder gives a warning.
 - the move from a real 1.13.1 install: the preview writes nothing; after every single write, each script named in `.claude/settings.json` and the pre-commit hook exists; afterwards the guard blocks `--no-verify`, a commit with a failing check is refused and a good one passes; a second update changes nothing; a closure from 1.x stays valid under `--strict --base`.

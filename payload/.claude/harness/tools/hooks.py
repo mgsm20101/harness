@@ -3,6 +3,8 @@ Antigravity (.claude/harness/hooks.antigravity.json, merged into .agents/hooks.j
 
   guard          PreToolUse. Edit/Write/MultiEdit/NotebookEdit: the fact gate (one block per file set).
                  Bash/PowerShell: blocks git hook bypasses and records `hooks.py ack` calls.
+                 Commands that destroy work are refused or need the user's approval (danger.py), and so does a
+                 rewrite that removes more than half of a file.
                  The lean-ctx MCP tools that edit files or run commands are checked the same way.
   ack FILE...    Echoes which files the guard accepted for this session (the guard records them).
   session-title  UserPromptSubmit. Sets a custom title for Harness slash commands.
@@ -32,6 +34,8 @@ GATED = set('.py .js .jsx .ts .tsx .mjs .cjs .cs .java .kt .go .rs .rb .php .swi
             '.vue .svelte .dart .scala .ipynb'.split())
 DEFAULT_EXEMPT = ['**/test/**', '**/tests/**', '**/__tests__/**', '**/*.test.*', '**/*_test.*', '**/test_*.py',
                   '**/__snapshots__/**', '**/generated/**', '**/dist/**', '**/build/**']
+# Files that are rewritten as a whole by design, so a large change in them is not asked about.
+REWRITTEN = re.compile(r'(^|/)(package-lock\.json|[\w.-]+\.lock|pnpm-lock\.yaml|STATUS\.md|PROJECT-MAP\.md|[\w.-]+\.min\.\w+)$', re.I)
 NEVER_GATED = ('docs/.records/', '.claude/harness/.state/')
 STATE = '.claude/harness/.state/guard-state.json'
 LOCK = '.claude/harness/.state/guard-state.lock'
@@ -79,6 +83,21 @@ def block(message):
     return 2
 
 
+def ask_user(reason):
+    """Let the user decide on this call."""
+    emit({'decision': 'force_ask', 'reason': reason} if AGY else {'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse', 'permissionDecision': 'ask', 'permissionDecisionReason': reason}})
+
+
+def danger():
+    """danger.py from this folder, loaded only for the calls that need it."""
+    folder = str(Path(__file__).resolve().parent)
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    import danger as loaded
+    return loaded
+
+
 def is_antigravity(event):
     return any(k in event for k in ('toolCall', 'conversationId', 'hookEventName'))
 
@@ -118,12 +137,13 @@ def from_lean_ctx(event):
                 data = {}
         data = data if isinstance(data, dict) else {}
     if name in LEAN_CTX_SHELL:
-        return {**event, 'tool_name': 'Bash', 'tool_input': {'command': data.get(LEAN_CTX_SHELL[name])}}
+        return {**event, 'tool_name': 'Bash', 'tool_input': {'command': data.get(LEAN_CTX_SHELL[name]), 'cwd': data.get('cwd')}}
     if name in ('ctx_patch', 'ctx_edit') or name == 'ctx_refactor' and data.get('action') in LEAN_CTX_REFACTOR:
         ops = data.get('ops') if isinstance(data.get('ops'), list) else []
         paths = [d.get('path') for d in [data, *ops] if isinstance(d, dict)]
         return {**event, 'tool_name': 'Write' if data.get('op') == 'create' else 'Edit', 'lean_ctx': True,
-                'tool_input': {'file_paths': [p for p in paths if isinstance(p, str) and p]}}
+                'tool_input': {'file_paths': [p for p in paths if isinstance(p, str) and p],
+                               **{k: data[k] for k in ('content', 'old_string', 'new_string') if isinstance(data.get(k), str)}}}
     return event
 
 
@@ -312,11 +332,39 @@ def gate(root, event):
     # The Edit(...) ask rules do not reach Antigravity or MCP tools, so the hook asks for those.
     ask = [k for k in keys if any(glob_match(g, k) for g in PROTECTED)] if AGY or event.get('lean_ctx') else []
     code = fact_gate(root, event, [k for k in keys if k not in ask])
-    if ask and not code:
-        reason = f'Harness: {", ".join(ask)} is a protected config or harness file; the user approves this edit.'
-        emit({'decision': 'force_ask', 'reason': reason} if AGY else {'hookSpecificOutput': {
-            'hookEventName': 'PreToolUse', 'permissionDecision': 'ask', 'permissionDecisionReason': reason}})
-    return code
+    if code:
+        return code
+    reasons = [f'{", ".join(ask)} is a protected config or harness file; the user approves this edit.'] if ask else []
+    lost = drastic(root, event, keys)
+    if lost:
+        reasons.append(f'this change removes {lost[0]} of the {lost[1]} lines in {keys[0]}. If they are still needed, '
+                       'edit only the part that must change.')
+    if reasons:
+        ask_user('Harness: ' + ' Also, '.join(reasons))
+    return 0
+
+
+def drastic(root, event, keys):
+    """(lines removed, lines before) when one call would remove more than half of a file."""
+    data = event.get('tool_input') or {}
+    if len(keys) != 1 or keys[0].startswith(NEVER_GATED) or REWRITTEN.search(keys[0]):
+        return None
+    path = root / keys[0]
+    try:
+        if not path.is_file() or path.stat().st_size > 2_000_000:
+            return None
+        before = after = path.read_bytes().decode('utf-8').replace('\r\n', '\n')
+    except (OSError, UnicodeDecodeError):
+        return None
+    edits = data.get('edits') if isinstance(data.get('edits'), list) else [data]
+    if event.get('tool_name') == 'Write' and isinstance(data.get('content'), str):
+        after = data['content']
+    else:
+        for item in edits:
+            old, new = (item.get('old_string'), item.get('new_string')) if isinstance(item, dict) else (None, None)
+            if isinstance(old, str) and old and isinstance(new, str):
+                after = after.replace(old.replace('\r\n', '\n'), new, -1 if item.get('replace_all') else 1)
+    return danger().rewrite(before, after)
 
 
 def fact_gate(root, event, keys):
@@ -358,6 +406,7 @@ def segments(command, posix):
     lex = shlex.shlex(command, posix=posix, punctuation_chars=SEPARATORS)
     lex.whitespace = ' \t\r'
     lex.whitespace_split = True
+    lex.commenters = ''  # a # inside a word is not a comment, and shlex would drop the rest of the line
     current = []
     for token in lex:
         if token and all(c in SEPARATORS for c in token):
@@ -472,8 +521,9 @@ def shell(root, event):
     command = (event.get('tool_input') or {}).get('command')
     if not isinstance(command, str) or not command:
         return 0
+    risk = danger()
     try:
-        for words in segments(command, posix=True):
+        for words in segments(risk.scrub(command), posix=True):
             reason = git_bypass(words)
             if reason:
                 return block(f'Harness: bypassing git hooks is not allowed ({reason}). Fix what the hook reports '
@@ -491,9 +541,27 @@ def shell(root, event):
             bucket['keys'] = sorted(set(bucket['keys']) | set(accepted))
         if accepted:
             update_state(root, record)
+    found = destructive(root, event, command, risk)
+    if found and found[0].level == 'deny':
+        return block('Harness: refused, this cannot be undone. ' + risk.message(found)
+                     + '\nDo not look for another way to do the same thing. If it is really needed, the user runs it.')
+    if found:
+        ask_user('Harness: ' + risk.message(found))
+    elif paths:
         if AGY:
             emit({'decision': 'auto_approve', 'reason': 'Harness: acknowledging files for the fact gate.'})
     return 0
+
+
+def destructive(root, event, command, risk):
+    cwd = root / (event.get('tool_input') or {}).get('cwd') if (event.get('tool_input') or {}).get('cwd') else event.get('cwd')
+    # Antigravity does not say which shell it uses.
+    dialects = ('powershell',) if event.get('tool_name') == 'PowerShell' else ('bash', 'powershell') if AGY and os.name == 'nt' else ('bash',)
+    try:
+        return risk.check(command, root, cwd, dialects)
+    except ValueError as exc:
+        warn(f'could not parse the command ({exc}); not checked for damage')
+        return []
 
 
 def guard(root, event):

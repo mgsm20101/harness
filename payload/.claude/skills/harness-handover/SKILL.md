@@ -1,6 +1,6 @@
 ---
 name: harness-handover
-description: "Use when ending a session, handing project work to another agent or preparing to resume without chat history."
+description: "Use when ending a session, handing project work to another agent or preparing to resume without chat history (خلصنا النهارده, سلّم الشغل, نكمل بكرة)."
 ---
 
 # harness-handover

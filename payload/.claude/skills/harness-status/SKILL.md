@@ -1,6 +1,6 @@
 ---
 name: harness-status
-description: "Use when asked for project progress, blockers, readiness or a governance status report."
+description: "Use when asked for progress, what is done or left, blockers or readiness (وصلنا لفين, خلص إيه, فاضل إيه, إيه المشاكل المفتوحة)."
 ---
 
 # harness-status

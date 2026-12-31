@@ -1,6 +1,25 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/.claude/harness/WORKFLOW.md`).
 
+## [2.1.0] - 2026-12-30
+Class: feature. The agent picks the skill from the user's words, and commands that destroy work are refused or asked about.
+### Added
+- **Routing.** The rules tell the agent how to recognise a feature, a staged system, a task for later, a bug, a small edit, a status question and a plain question, and when to ask one question. Skill descriptions have Arabic trigger words. `docs/ROADMAP.md` has a template with stages and a "Later" list.
+- **`danger.py`**, used by the guard hook in Bash, PowerShell, lean-ctx and Antigravity. Refused: deleting a drive, the home or project folder, a system folder or `.git`; force push; `DROP DATABASE`; formatting a disk. Asked, with what would be lost: deleting folders, discarding uncommitted changes, unmerged branches, `DROP TABLE`, `TRUNCATE`, `DELETE` or `UPDATE` without `WHERE`, Docker volumes, `terraform destroy` and similar.
+- A change that removes more than half of a file longer than 50 lines is asked about.
+- **`--enable rules,hooks`** in every installer. Rules go to `.claude/rules/harness.md` or a marked block in `AGENTS.md`; hooks are merged into `.claude/settings.json` or `.agents/hooks.json`. Previewed first, existing content stays, covered by `--rollback`. Later updates keep the rules current. `npx` asks about it.
+- `validate.py --audit` checks that the rules are loaded, and lists overlaps with personal `plan-task`, `groom-task`, `plan-project` and `bug-task` skills. Harness skills come first in a project that has the harness.
+### Changed
+- `settings.harness.json` no longer denies `rm -rf`, `git reset --hard` and `git clean -fd` outright: the hook refuses or asks, depending on the target.
+### Fixed
+- The git-bypass check stopped reading a command at a `#` inside a word, so what came after it was not checked.
+### Upgrade
+- Run the update with `--enable rules,hooks`, then restart the agent. If you merged the older rules into `CLAUDE.md` or `AGENTS.md` by hand, remove that copy; the installer points it out.
+- Older deny rules for `rm -rf` and `git reset --hard` in your settings stay, and they win over the question. Remove them if you prefer to be asked.
+### Known limits
+- The check reads the text of a command. It does not see a script that deletes from the inside, an alias or a command built while running, and it lets a command pass if it cannot read it.
+- The large-rewrite question does not cover Antigravity, whose input format for file contents was not confirmed.
+
 ## [2.0.0] - 2026-12-29
 Class: major. A clean project folder: the harness lives in the agent folder and `docs/` holds the user's documents.
 ### Changed

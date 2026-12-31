@@ -1,6 +1,6 @@
 ---
 name: harness-start
-description: "Use when starting or resuming project governance, locating canonical documents, or adopting this harness in an existing repository."
+description: "Use when setting up the harness in a project, or starting or resuming project governance and locating its documents (جهّز المشروع, نبدأ منين)."
 ---
 
 # harness-start
@@ -20,10 +20,10 @@ Validate with `python .claude/harness/tools/validate.py --root .`. Report change
 Read `docs/.records/LESSONS.md` if it exists. List the lessons whose scope matches the task in the baseline and follow their rules.
 
 ## Apply settings template (Claude Code, once per project)
-`.claude/harness/settings.harness.json` holds permission rules, a Stop hook that runs `.claude/harness/tools/check.py`, and the `.claude/harness/tools/hooks.py` hooks: the fact gate and git-bypass block (PreToolUse), session memory (SessionStart) and the checkpoint (PreCompact). The installer never writes `.claude/settings.json`. When it lacks the harness rules and the user wants them:
+`.claude/harness/settings.harness.json` holds permission rules, a Stop hook that runs `.claude/harness/tools/check.py`, and the `.claude/harness/tools/hooks.py` hooks: the fact gate, the git-bypass block and the check for destructive commands (PreToolUse), session memory (SessionStart) and the checkpoint (PreCompact). The installer adds them when it is run with `--enable hooks`; suggest that first, because it shows the change, keeps the user's settings and can be undone. Without the installer, when `.claude/settings.json` lacks the harness rules and the user wants them:
 1. Read `.claude/settings.json` if it exists.
 2. Merge: add the missing rules to `permissions.allow`, `ask` and `deny`, and add the missing hook entries. Keep every existing key and rule. Never remove or weaken a user's rule. If a user rule conflicts with a harness rule, show both and ask.
-3. Show the result as a diff and explain each group in one line: deny blocks destructive commands, secrets and git hook bypasses; ask needs approval for push, deploy and edits to lint configs, `checks.json`, settings and `.claude/harness/tools/`; the Stop hook runs the project checks before Claude stops; the fact gate asks for 4 facts before the first edit of a code file set; SessionStart brings back the last handover. Say how to turn them off: `"env": {"HARNESS_HOOKS": "off"}` in `.claude/settings.local.json`, or `"guard": {"exempt": ["**"]}` in `checks.json` for the gate only.
+3. Show the result as a diff and explain each group in one line: deny blocks force pushes, secrets and git hook bypasses; ask needs approval for push, deploy, deleting folders and edits to lint configs, `checks.json`, settings and `.claude/harness/tools/`; the Stop hook runs the project checks before Claude stops; the fact gate asks for 4 facts before the first edit of a code file set; SessionStart brings back the last handover. Say how to turn them off: `"env": {"HARNESS_HOOKS": "off"}` in `.claude/settings.local.json`, or `"guard": {"exempt": ["**"]}` in `checks.json` for the gate only.
 4. Write only after the user approves. If `checks.json` has no checks yet, say the hook does nothing until harness-understand fills it.
 5. The hooks keep their state in `.claude/harness/.state/`; the harness ignores that folder in git itself. If the project ignores the whole agent folder, tell the user: the git and CI checks below need `.claude/harness/` in the repository.
 6. Run `python .claude/harness/tools/validate.py --audit` and report what is still missing and any security finding.
@@ -31,15 +31,15 @@ Read `docs/.records/LESSONS.md` if it exists. List the lessons whose scope match
 The hooks run `python`. If the project uses `python3` or `py`, change the command in the merged file.
 
 ## Apply hooks template (Antigravity, once per project)
-`.claude/harness/hooks.antigravity.json` holds three named hooks: `harness-guard` (PreToolUse on `edit_file|write_file|run_command`: the fact gate, the git-bypass block, approval for protected configs, and auto-approval of `hooks.py ack`), `harness-session` (SessionStart: the last handover) and `harness-checks` (Stop: the project checks). The installer never writes `.agents/hooks.json`. When it lacks them and the user wants them:
+`.claude/harness/hooks.antigravity.json` holds three named hooks: `harness-guard` (PreToolUse on `edit_file|write_file|run_command`: the fact gate, the git-bypass block, the check for destructive commands, approval for protected configs, and auto-approval of `hooks.py ack`), `harness-session` (SessionStart: the last handover) and `harness-checks` (Stop: the project checks). The installer adds them, with absolute paths for this computer, when it is run with `--enable hooks`; suggest that first. Without the installer, when `.agents/hooks.json` lacks them and the user wants them:
 1. Read `.agents/hooks.json` if it exists. Add the three harness entries; keep every other named hook unchanged.
 2. Show the result as a diff, explain each hook in one line, and say how to turn one off: `"enabled": false` on that entry. Write only after the user approves.
-3. Merge `.claude/harness/CLAUDE.fragment.md` into `AGENTS.md` (Antigravity always loads it).
+3. If `AGENTS.md` lacks the harness rules, add `.claude/harness/CLAUDE.fragment.md` between the lines `<!-- harness:start -->` and `<!-- harness:end -->` (Antigravity always loads `AGENTS.md`).
 4. Say what differs from Claude Code: there is no PreCompact hook (Antigravity's own `/compact` keeps the working state), and the Claude permission rules do not apply; Antigravity's permission preset and sandbox do. Use absolute paths to Python and to the installed hooks.py and check.py in the proposed machine-local merge. Antigravity CLI may start the hook process outside the workspace. Quote paths containing spaces. Verify launch and injected context before reporting hooks as active.
 5. Run `python .claude/harness/tools/validate.py --audit` and report what is still missing.
 
 ## Any other agent
-Merge `.claude/harness/CLAUDE.fragment.md` into `AGENTS.md` after approval. `.claude/harness/AGENTS-COMPAT.md` lists what to use when a skill names a tool this agent does not have. There are no harness hooks here, so recommend the git and CI checks below.
+If `AGENTS.md` lacks the harness rules, suggest running the installer with `--enable rules`, or add `.claude/harness/CLAUDE.fragment.md` between the lines `<!-- harness:start -->` and `<!-- harness:end -->` after approval. `.claude/harness/AGENTS-COMPAT.md` lists what to use when a skill names a tool this agent does not have. There are no harness hooks here, so recommend the git and CI checks below.
 
 ## Git and CI checks (any agent, once per project)
 They run the project checks whoever wrote the code. Offer them when `checks.json` has checks. Install each one only after the user approves it:

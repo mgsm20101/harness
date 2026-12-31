@@ -1,6 +1,6 @@
 ---
 name: harness-evidence
-description: "Use when capturing test, review or manual verification evidence for requirements and feature closure."
+description: "Use when capturing test, review or manual verification evidence for requirements and feature closure (سجّل نتيجة الاختبار, وثّق الدليل)."
 ---
 
 # harness-evidence

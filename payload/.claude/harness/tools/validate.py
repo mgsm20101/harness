@@ -653,7 +653,8 @@ def audit_antigravity(root, home):
     return {'tool': 'antigravity', 'presence': presence, 'security': security, 'other_hooks': other, 'actions': actions[:3]}
 
 WORKFLOW_COMMANDS = {
-    'planning': ('harness-plan','writing-plans','plan','brainstorming'),
+    'planning': ('harness-plan','writing-plans','plan','brainstorming','plan-task','plan-project','groom-task'),
+    'bugs': ('harness-bug','bug-task','systematic-debugging'),
     'verification': ('harness-evidence','verification-loop','tdd-workflow'),
     'setup': ('harness-start','setup-harness'),
     'learning': ('harness-learn','continuous-learning-v2'),
@@ -723,7 +724,12 @@ def audit(root, home=None, tool=None):
     if 'lean-ctx' in mcp or any('lean-ctx' in line for _, _, line in commands):
         presence.append({'check': 'PreToolUse hook covers the lean-ctx tools',
                          'ok': any(covers_lean_ctx(s) for s in settings.values())})
-    presence += [{'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
+    def has_rules(path):
+        try: return '.claude/harness' in path.read_text(encoding='utf-8', errors='replace')
+        except OSError: return False
+    presence += [{'check': 'harness rules in .claude/rules/harness.md or CLAUDE.md',
+                  'ok': has_rules(root/'.claude/rules/harness.md') or has_rules(root/'CLAUDE.md')},
+                 {'check': 'checks.json has stop checks', 'ok': bool(stop_checks(root))},
                  {'check': 'deny rule for git --no-verify', 'ok': any('--no-verify' in r for r in rules('deny'))},
                  {'check': 'ask rule for .claude/harness/tools/**', 'ok': any('.claude/harness/tools/**' in r for r in rules('ask'))},
                  {'check': 'a session record exists', 'ok': has_session(root)}]

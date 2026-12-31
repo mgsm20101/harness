@@ -1,6 +1,6 @@
 ---
 name: harness-sync
-description: "Use when project files changed, were added, moved or deleted outside the harness and its records must catch up; also when files sit in the wrong place or should be removed: relocate them to the correct place and relink before any removal."
+description: "Use when project files changed, were added, moved or deleted outside the harness and its records must catch up (زامن السجلات, نقلت ملفات); also when documents sit in the wrong place or should be removed: relocate them and relink before any removal."
 ---
 
 # harness-sync

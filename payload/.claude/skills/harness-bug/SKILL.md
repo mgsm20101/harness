@@ -1,6 +1,6 @@
 ---
 name: harness-bug
-description: "Use when the user reports or wants to log a bug, defect, error, crash or regression (عندي بج, سجّل بج, في مشكلة, مش شغال): captures a complete report with clickable questions, checks for duplicates, registers it as BUG-NNN, then fixes it now through the bug workflow or keeps it in the open-bugs list."
+description: "Use when something is broken, wrong, slow or stopped working, or the user wants to log a bug, error, crash or regression, even if they only say fix it (عندي بج, سجّل بج, في مشكلة, مش شغال, بيطلع error, بطيء, كان شغال ووقف): captures a complete report with clickable questions, checks for duplicates, registers it as BUG-NNN, then fixes it now through the bug workflow or keeps it in the open-bugs list."
 ---
 
 # harness-bug

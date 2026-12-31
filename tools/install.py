@@ -1,7 +1,7 @@
 """Harness installer. Install is additive and aborts on any differing file.
 --update replaces only files that match a known harness version, keeps changed files and stages
 their new version under <agent folder>/harness/.state/updates/, and backs up every replaced file. A 1.x project is moved
-to the 2.x layout in the same transaction (see migrate.py). Rollback previews by default and can remove unchanged
+to the 2.x layout in the same transaction (see migrate.py). --enable turns on the rules and hooks (see enable.py). Rollback previews by default and can remove unchanged
 upgrade additions when explicitly applied. No shell or network calls."""
 from pathlib import Path
 from datetime import datetime
@@ -15,7 +15,8 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import migrate  # noqa: E402  (same folder)
+import enable as switch  # noqa: E402  (same folder)
+import migrate  # noqa: E402
 
 # The harness itself lives in one folder per project, inside the agent's own folder.
 ENGINES = ('.claude/harness', '.agents/harness')
@@ -291,7 +292,34 @@ def load_relocate(source):
     return loaded.relocate
 
 
-def move_layout(source, target, apply, tool, engine, updates, items, known):
+def hook_template(source, tool, engine):
+    name = next((n for n, owner in HOOK_TEMPLATES.items() if owner == tool), None)
+    relative = f'{PAYLOAD_ENGINE}/{name}'
+    return json.loads(transform(relative, (source / relative).read_bytes(), tool, engine)) if name else None
+
+
+def switch_on(source, target, tool, engine, chosen, known, update, planned):
+    """What --enable changes in the project's own files. planned: contents this run already plans to write."""
+    if not chosen and not (update and (target / switch.AGENTS_FILE).is_file()):
+        return {}
+
+    def read(name):
+        path = safe_path(target, Path(name))
+        if name in planned:
+            return planned[name]
+        return path.read_bytes() if path.is_file() else None
+    fragment = PAYLOAD_ENGINE + '/CLAUDE.fragment.md'
+    rules = transform(fragment, (source / fragment).read_bytes(), tool, engine)
+    result, notes = switch.changes(target, tool, chosen, rules, hook_template(source, tool, engine), read,
+                                   known.get(fragment, ()), digest, refresh=update)
+    for name in result:
+        print(f'  {"change" if read(name) is not None else "new"} (your own content stays): {target / name}')
+    for note in notes:
+        print(f'  note: {note}')
+    return result
+
+
+def move_layout(source, target, apply, tool, engine, updates, items, known, chosen):
     """Update a 1.x project and move it to the 2.x layout in one transaction."""
     before = migrate.registry_paths(target)
     result = migrate.plan(target, engine, items, known, digest, load_relocate(source), PROJECT_DATA)
@@ -299,6 +327,7 @@ def move_layout(source, target, apply, tool, engine, updates, items, known):
     print(f'{"APPLY" if apply else "PREVIEW"} UPDATE ({tool}) into {target}')
     print(f'Version: {old or "older than 1.8.0"} -> {read_version(source / PAYLOAD_ENGINE / "HARNESS-VERSION")}')
     migrate.show(result)
+    result.changes.update(switch_on(source, target, tool, engine, chosen, known, True, result.changes))
     for name in result.changes:
         safe_path(target, Path(name))
     if not apply:
@@ -340,7 +369,10 @@ def move_layout(source, target, apply, tool, engine, updates, items, known):
     return len(result.changes)
 
 
-def install(source, target=None, apply=False, tool='claude', scope='project', update=False):
+def install(source, target=None, apply=False, tool='claude', scope='project', update=False, enable=''):
+    chosen = switch.parse(enable)
+    if chosen and scope != 'project':
+        raise ValueError('--enable needs --scope project')
     if tool not in TOOLS:
         raise ValueError(f'Unknown tool: {tool} (use {", ".join(TOOLS)}; "any" fits other agents)')
     if scope not in SCOPES:
@@ -374,6 +406,10 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
                 items[relative.as_posix()] = (original.as_posix(), transform(original, src.read_bytes(), each, engine))
             elif each == tool and not (scope == 'project' and original.parts[:2] == ('.claude', 'harness')):
                 skipped.add(original.parts[:3] if original.parts[:2] == ('.claude', 'skills') else original.parts[:2])
+    if scope == 'project' and ('rules' in chosen and tool == 'claude' or update and (target / switch.RULES_FILE).is_file()):
+        # A copy of the rules that Claude Code loads by itself; it is updated like any other harness file.
+        fragment = PAYLOAD_ENGINE + '/CLAUDE.fragment.md'
+        items[switch.RULES_FILE] = (fragment, transform(fragment, (source / fragment).read_bytes(), 'claude', engine))
     for relative, (original, data) in items.items():
         dest = safe_path(target, Path(relative))
         for parent in dest.parents:
@@ -401,7 +437,7 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
         print(f'WARN: git ignores {engine}/. The pre-commit check and CI need it in the repository; '
               f'add the line !{engine}/ after the rule that ignores it.')
     if legacy:
-        return move_layout(source, target, apply, tool, engine, updates, items, known)
+        return move_layout(source, target, apply, tool, engine, updates, items, known, chosen)
     mode = 'UPDATE' if update else 'INSTALL'
     caps = capabilities(tool, scope, engine)
     print(f'Capabilities: skills={caps["skills"]}; subagents={caps["subagents"] or "inline"}; '
@@ -423,10 +459,11 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
     if conflicts:
         raise ValueError('Conflict; no files installed (use --update to preserve custom files): '
                          + ', '.join(conflicts))
+    extra = switch_on(source, target, tool, engine, chosen, known, update, {}) if scope == 'project' else {}
     if not apply:
-        return len(pending) + len(replace)
+        return len(pending) + len(replace) + len(extra)
     staging = None
-    if update and (pending or replace or stage):
+    if (update or chosen) and (pending or replace or stage or extra):
         stamp = datetime.now().strftime('%Y%m%d-%H%M%S-%f')
         staging = safe_path(target, updates / stamp)
     def write(dest, data, exclusive):
@@ -436,7 +473,7 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
             handle.write(data)
     if staging:
         entries = []
-        for data, dest in [*pending, *replace]:
+        for data, dest in [*((data, target / name) for name, data in extra.items()), *pending, *replace]:
             relative = dest.relative_to(target)
             if relative.as_posix() in PROJECT_FILES:
                 continue
@@ -451,6 +488,8 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
         write(dest, data, True)
     for data, dest in replace:
         atomic_write(safe_path(target, dest.relative_to(target)),data)
+    for name, data in extra.items():  # after the scripts, so a hook never points at a missing one
+        write_file(target, name, data)
     for data, dest in stage:
         write(staging / 'new' / dest.relative_to(target), data, True)
     if staging:
@@ -460,8 +499,8 @@ def install(source, target=None, apply=False, tool='claude', scope='project', up
                       'Merge each one by hand, or ask Claude: "merge the harness update in ' + staging.relative_to(target).as_posix() + '".', '']
             lines += [f'- {dest.relative_to(target).as_posix()}' for _, dest in stage]
         write(staging / 'README.md', ('\n'.join(lines) + '\n').encode('utf-8'), True)
-        print(f'Backups and staged files: {staging}')
-    return len(pending) + len(replace)
+        print(f'Backups and staged files: {staging}\nUndo with: --rollback {staging.name}')
+    return len(pending) + len(replace) + len(extra)
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
@@ -469,6 +508,8 @@ if __name__ == '__main__':
     parser.add_argument('--tool', choices=TOOLS, default='claude')
     parser.add_argument('--scope', choices=SCOPES, default='project')
     parser.add_argument('--update', action='store_true', help='update an existing install (see module doc)')
+    parser.add_argument('--enable', default='', metavar='rules,hooks',
+                        help='also turn on the rules (.claude/rules/harness.md or a block in AGENTS.md) and the hooks (settings.json or hooks.json)')
     parser.add_argument('--capabilities', action='store_true', help='report available integration files without writing')
     parser.add_argument('--rollback', help='preview rollback of a recorded upgrade transaction')
     parser.add_argument('--apply', action='store_true')
@@ -482,7 +523,7 @@ if __name__ == '__main__':
                 raise ValueError('--rollback requires --target and cannot be combined with --update')
             rollback(args.target,args.rollback,args.apply)
             sys.exit(0)
-        install(Path(__file__).resolve().parents[1] / 'payload', args.target, args.apply, args.tool, args.scope, args.update)
+        install(Path(__file__).resolve().parents[1] / 'payload', args.target, args.apply, args.tool, args.scope, args.update, args.enable)
     except (OSError, ValueError) as exc:
         print(f'ERROR: {exc}', file=sys.stderr)
         sys.exit(1)

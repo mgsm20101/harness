@@ -1,6 +1,6 @@
 ---
 name: harness-adr
-description: "Use when recording, accepting or superseding an architectural or governance decision and its rationale."
+description: "Use when recording, accepting or superseding an architectural or governance decision and its rationale (سجّل القرار, ليه اخترنا كده, نستخدم X ولا Y)."
 ---
 
 # harness-adr
