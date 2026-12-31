@@ -490,7 +490,7 @@ def check_lessons(root):
                 try: date.fromisoformat(cells[9])
                 except ValueError: problems.append(f'{ident}: invalid Last seen date')
             if cells[10] != 'pending':
-                outcome = re.fullmatch(r'(effective|ineffective) \(EVD-\d{3,}\)',cells[10])
+                outcome = re.fullmatch(r'(effective|ineffective) \((EVD-\d{3,})\)',cells[10])
                 if not outcome or not lesson_result_supported(root,*outcome.groups()):
                     problems.append(f'{ident}: outcome must be pending or cite registered measured evidence')
     return problems

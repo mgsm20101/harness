@@ -1,4 +1,10 @@
 # Verification
+2.2.0 (2026-12-31): the security audit skill. 151 unittest checks pass on Windows (Python 3.12), run inside Claude Code. A lesson with a measured outcome no longer stops `validate.py` or `learn.py`, and the same CVE or GHSA source counts once.
+
+One trial: an agent (Claude Sonnet) got a small Express project with planted weaknesses and only the words "اعمل فحص أمني للمشروع". It chose the skill, found all four (SQL injection, a payment key in the code, an order route without an owner check, a vulnerable `mcp-remote`), did not show the key, ran no fix, wrote no file and stopped at the question. The skill's text was made clearer afterwards from its notes; the trial was not repeated. The advisories in `known-patterns.md` were compared with GitHub Advisories and NVD on 2026-12-31.
+
+Not tested: `pip-audit`, `dotnet`, `cargo` and the other audit tools; saving a report; a large real project; other models; the four new routing sentences with a model. The open items of 2.1.0 below still apply.
+
 2.1.0 (2026-12-30): routing from the user's words, the check for destructive commands, `--enable`. 150 unittest checks pass on Windows (Python 3.12), including:
 - commands are only read, never run: about 45 refused, 55 asked and 60 ordinary ones, among them quotes, comments, heredocs, `cd`, nested shells and Arabic file names. A shorter table gives the same answer from Bash, PowerShell, `ctx_shell` and Antigravity input.
 - `--enable`: user settings, line endings, indentation and Arabic text are kept; broken JSON stops before any write; a second run changes nothing; rollback restores the user's files byte for byte; the installed hook command runs and refuses.

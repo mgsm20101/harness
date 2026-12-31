@@ -103,7 +103,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([],list(outside.iterdir()))
     def test_skill_frontmatter(self):
         skills=list((BASE/'payload/.claude/skills').glob('*/SKILL.md'))
-        self.assertEqual(20,len(skills))
+        self.assertEqual(21,len(skills))
         for p in skills:
             text=p.read_text(encoding='utf-8'); front=text.split('---',2)[1]
             self.assertTrue(text.startswith('---\n'))
@@ -895,6 +895,10 @@ class Integration(unittest.TestCase):
             record('BUG-002','2026-12-12','--outcome','effective','--result-evidence','EVD-999','--apply')
         record('BUG-002','2026-12-12','--outcome','effective','--result-evidence','EVD-001','--apply')
         self.assertIn('effective (EVD-001)',path.read_text())
+        self.assertEqual([],validator.check_lessons(self.root))
+        for source in ('CVE-2025-55182','CVE-2025-6514','GHSA-673q-mjm6-r5xr')*2:  # a source counts once
+            record(source,'2026-12-31','--apply')
+        self.assertIn('BUG-001, BUG-002, CVE-2025-55182, CVE-2025-6514, GHSA-673q-mjm6-r5xr | hint | 5 |',path.read_text())
 
     def test_m6_evals_counts_unavailable_and_matches_conditions(self):
         self.seed()

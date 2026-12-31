@@ -11,7 +11,8 @@ sys.dont_write_bytecode = True
 from validate import LESSON_COLUMNS, LESSON_COLUMNS_V2, LESSON_COLUMNS_V3, check_lessons, lesson_result_supported
 
 TEMPLATE = Path(__file__).resolve().parents[1]/'templates/lessons.md'
-SOURCE = re.compile(r'[A-Z][A-Z0-9]*-\d{3,}')
+# The advisory forms come first: findall would otherwise read CVE-2025-6514 as CVE-2025 and count it again each time.
+SOURCE = re.compile(r'CVE-\d{4}-\d{4,}|GHSA(?:-[a-z0-9]{4}){3}|[A-Z][A-Z0-9]*-\d{3,}')
 
 
 def cells(line):
@@ -31,7 +32,7 @@ def record(args):
     if problems:
         raise ValueError('; '.join(problems))
     if not SOURCE.fullmatch(args.source):
-        raise ValueError('Use a stable source ID, such as BUG-001 or SES-001')
+        raise ValueError('Use a stable source ID, such as BUG-001, SES-001 or CVE-2025-0001')
     if any(not value.strip() or any(ord(ch) < 32 for ch in value)
            for value in (args.rule,args.scope,args.what)):
         raise ValueError('Rule, scope and observation must be nonempty single lines')

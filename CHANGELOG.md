@@ -1,6 +1,16 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/.claude/harness/WORKFLOW.md`).
 
+## [2.2.0] - 2026-12-31
+Class: feature. A security audit skill.
+### Added
+- `harness-security`: a read-only audit. It compares installed versions with live advisories, then checks secrets, settings, code and business logic. A finding is `confirmed` only with evidence, a secret's value is never shown, and nothing is saved before the user chooses. It warns before open findings are saved in a public repository.
+- `known-patterns.md` in the skill: what to look for in each stack, with example advisories and fixed versions. `templates/security-audit.md` for the report, saved in `docs/.records/security/`.
+- `learn.py` accepts a CVE or GHSA ID as a lesson's source.
+### Fixed
+- `validate.py` and `learn.py` crashed when `LESSONS.md` had a lesson with a measured outcome, such as `effective (EVD-001)`.
+- `test_every_shell` used the project of the running Claude Code session instead of the test project, so it failed inside Claude Code.
+
 ## [2.1.1] - 2026-12-31
 Class: small. Symmetric multi-tool update detection and faster modular test suite.
 ### Fixed

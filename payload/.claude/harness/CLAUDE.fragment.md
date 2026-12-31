@@ -15,6 +15,7 @@ The user speaks normally, in any language, and does not have to name a skill. De
 | where things stand | `/harness-status` |
 | continue earlier work | `/harness-workflow`, from the first incomplete stage |
 | a review, a release, a handover | `/harness-review`, `/harness-release`, `/harness-handover` |
+| a security audit, or whether there are known vulnerabilities | `/harness-security` |
 | a question or an explanation | answer it. No skill, no files |
 
 - Clear: say how you understood it in one line and go on.

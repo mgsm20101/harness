@@ -2,7 +2,7 @@
 
 ## Canonical sources
 `registry.json` owns IDs, lifecycle state, ownership, revision, local paths and traceability edges. Linked Markdown owns narrative requirements, rationale and evidence details. STATUS.md is a dated summary, never a competing status database. If narrative and registry disagree, report the conflict and reconcile against actual evidence; do not quietly choose the more optimistic value.
-Existing specs, plans, ADRs and test records stay in place. Register their repository-relative paths. Templates are examples of fields, not live project facts. Create records only when needed. IDs are globally unique, stable and never reused: FEAT-001, REQ-001, TASK-001, ADR-001, EVD-001, CLOSE-001, SES-001, DOC-001, REL-001, BUG-001. Check the registry before allocating an ID.
+Existing specs, plans, ADRs and test records stay in place. Register their repository-relative paths. Templates are examples of fields, not live project facts. Create records only when needed. IDs are globally unique, stable and never reused: FEAT-001, REQ-001, TASK-001, ADR-001, EVD-001, CLOSE-001, SES-001, DOC-001, REL-001, BUG-001, SEC-001 (a security audit, kind `document`). Check the registry before allocating an ID.
 
 ## Where files go
 `docs/` holds what the user reads. Internal records go in `docs/.records/`. The harness itself is in `.claude/harness/`; never write records there. If the project already has a place for a kind of document, use that place.
@@ -17,6 +17,7 @@ Existing specs, plans, ADRs and test records stay in place. Register their repos
 | Registry, lessons, project map | `docs/.records/registry.json`, `LESSONS.md`, `PROJECT-MAP.md` |
 | Workflow run, grill, plan and critique rounds, reviews | `docs/.records/runs/<RUN-ID>/` |
 | Evidence, closures, sessions | `docs/.records/evidence/`, `closures/`, `sessions/` |
+| Security audits | `docs/.records/security/<SEC-ID>.md`; in a public repository keep open findings out of git (harness-security) |
 | Releases, eval runs, archive | `docs/.records/releases/`, `evals/`, `archive/<date>/` |
 
 Nothing here is created before it has real content. With the first record, copy `.claude/harness/templates/registry.json` to `docs/.records/registry.json`. A missing registry means no records yet; a missing LESSONS.md means no lessons yet (`learn.py --apply` creates it).

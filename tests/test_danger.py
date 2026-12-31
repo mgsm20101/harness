@@ -86,8 +86,7 @@ class DamageHookTests(test_hooks.HookTests):
     def answer_inproc(self,event,**env):
         from unittest import mock
         out_buf, err_buf = io.StringIO(), io.StringIO()
-        new_env = {k: v for k, v in os.environ.items() if k != 'HARNESS_HOOKS'}
-        new_env.update(env)
+        new_env = self.env(**env)  # CLAUDE_PROJECT_DIR must be the test project, also inside a Claude Code session
         with mock.patch.dict(os.environ, new_env, clear=True), \
              mock.patch.object(sys, 'stdin', io.StringIO(json.dumps(event))), \
              mock.patch.object(sys, 'stdout', out_buf), \
