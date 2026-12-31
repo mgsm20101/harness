@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 2.2 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 2.3 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open with an AI coding agent: Claude Code, Antigravity, Codex, Cursor and others ([AGENTS-COMPAT.md](AGENTS-COMPAT.md) shows what each one gets). This guide says "Claude" for short; read it as your agent. The harness gives it a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.2.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.3.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v2.2.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v2.3.0`. It asks:
 1. Which tool: Claude Code, Codex, Antigravity or any other agent.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 3. What to turn on now: automatic skills and guards (recommended), automatic skills only, or nothing.
@@ -173,6 +173,7 @@ Claude collects the closed work since the last release and takes the largest cla
 | `/harness-implement` | building an approved task, or diagnosing and fixing a bug |
 | `/harness-review` | reviewing changes against requirements and code quality |
 | `/harness-security` | a security audit of dependencies, secrets, settings and code, with evidence for each finding |
+| `/harness-ui` | designing or improving a page with ten fixed rules, with desktop and phone screenshots |
 | `/harness-evidence` | recording a real test or check result |
 | `/harness-close` | deciding whether a feature can be closed, or reopening it |
 | `/harness-adr` | recording an architecture or process decision |
@@ -315,6 +316,15 @@ Each lesson has a **Status** and a **Seen** count:
 
 A rule seen twice, or one a command can catch, is offered as a check in `checks.json` or a line in your policy, after your approval. Older 7-column tables still validate; `/harness-learn` upgrades them to the new columns after your approval. At the end of a session `/harness-handover` offers candidate lessons as choices, and only the ones you approve are written.
 
+### Page design
+Say "design the landing page" or "this page looks AI-made", or use `/harness-ui`.
+1. It asks once for what only you know: what you do and for whom, your photos, and your real prices, dates and numbers. It never invents them.
+2. It lists what breaks each of ten rules: flat colors, no italic word in headlines, no small label above headings, no pills or badges, a clear headline, real photos, real data, one font and one accent color, one spacing scale, one animation.
+3. It fixes them in order, and changes the look only, not how the page works.
+4. It shows you a desktop and a phone screenshot. Without both, it does not call the page done.
+
+To keep something a rule forbids, say so, for example "keep the badge".
+
 ### Security audit
 Say "run a security audit" or use `/harness-security`. It only reads: it attacks nothing, fixes nothing by itself, and touches a running site only at a local or staging URL you give it.
 1. It compares the versions you really have installed with known vulnerabilities, using the stack's own tool (such as `npm audit`) and the official sources.
@@ -359,9 +369,9 @@ For diagnostics only, start a session with `HARNESS_TRACE=1` and run `python .cl
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v2.2.0
+  npx github:mgsm20101/harness#v2.3.0
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v2.2.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v2.3.0 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.claude/harness/.state/updates/<date>/backup/`.

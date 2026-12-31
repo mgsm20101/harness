@@ -26,6 +26,9 @@ A new, different failure starts its own count. Run `python .claude/harness/tools
 - Do not remove code, data, a test or a file to make a failure disappear. If you do not know why something is there, look at its history (`git log -S`, callers) or ask.
 - Commands that destroy work are refused or ask the user (`.claude/harness/tools/danger.py`). Say exactly what would be lost, and do not look for another way to do a refused action.
 
+## Pages
+When the task creates a page or changes how one looks, follow the rules in harness-ui, including the desktop and phone screenshots before the task is done.
+
 ## Red → green → refactor
 
 Run a baseline check first and separate unrelated failures from the target assertion. Capture the exact failing assertion or symptom and the test ID. Import, setup, dependency, timeout and environment errors leave the check blocked. Use the same verification command and test ID in the red and green evidence, recording both snapshots and linking them both ways to the task. For an authorized exception record the actual reason and approver. For an important behavior, temporarily alter it in an isolated fixture to show the test fails, then verify the restored case. Preserve user files and record the negative control separately.

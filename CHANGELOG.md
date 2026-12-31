@@ -1,6 +1,12 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/.claude/harness/WORKFLOW.md`).
 
+## [2.3.0] - 2026-12-31
+Class: feature. A page design skill.
+### Added
+- `harness-ui`: ten fixed design rules. It lists what breaks each rule, fixes them in order without changing behavior, and shows desktop and phone screenshots before the page is called done. It asks for the headline facts, photos and data that are missing and never invents them.
+- `harness-implement` applies the same rules when a task creates or restyles a page.
+
 ## [2.2.0] - 2026-12-31
 Class: feature. A security audit skill.
 ### Added

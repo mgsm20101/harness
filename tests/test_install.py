@@ -103,7 +103,7 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual([],list(outside.iterdir()))
     def test_skill_frontmatter(self):
         skills=list((BASE/'payload/.claude/skills').glob('*/SKILL.md'))
-        self.assertEqual(21,len(skills))
+        self.assertEqual(22,len(skills))
         for p in skills:
             text=p.read_text(encoding='utf-8'); front=text.split('---',2)[1]
             self.assertTrue(text.startswith('---\n'))

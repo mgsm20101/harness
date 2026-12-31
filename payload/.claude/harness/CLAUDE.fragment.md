@@ -10,7 +10,8 @@ The user speaks normally, in any language, and does not have to name a skill. De
 | a whole system, or work that needs several stages | `/harness-workflow`: split it in `docs/ROADMAP.md` and detail only the first stage |
 | something for later ("بعدين", "later", "next version") | add one row to `docs/ROADMAP.md`. Do not plan or build it |
 | something is broken, wrong or slow | `/harness-bug` |
-| only a plan or a design | `/harness-plan`. Write nothing until they approve |
+| a page designed, or made to look better | `/harness-ui` |
+| only a plan or a technical design | `/harness-plan`. Write nothing until they approve |
 | a small edit with no change in behavior (text, name, comment, format) | do it now, then run the checks |
 | where things stand | `/harness-status` |
 | continue earlier work | `/harness-workflow`, from the first incomplete stage |

@@ -8,7 +8,7 @@ class RoutingTests(unittest.TestCase):
     def test_cases_file(self):
         cases=json.loads((BASE/'tests/routing-cases.json').read_text(encoding='utf-8'))['cases']
         self.assertGreaterEqual(len(cases),40); self.assertEqual(len(cases),len({c['say'] for c in cases}))
-        self.assertLessEqual({r for c in cases for r in c['route']},{'workflow','staged','later','bug','small-edit','status','question','plan','review','security','release','handover','ask'})
+        self.assertLessEqual({r for c in cases for r in c['route']},{'workflow','staged','later','bug','small-edit','status','question','plan','review','security','ui','release','handover','ask'})
     def test_descriptions_have_arabic_words(self):
         arabic=[p.parent.name for p in (BASE/'payload/.claude/skills').glob('*/SKILL.md') if re.search('[؀-ۿ]',p.read_text(encoding='utf-8').split('---',2)[1])]
         self.assertGreaterEqual(len(arabic),17)

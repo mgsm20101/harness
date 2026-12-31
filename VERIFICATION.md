@@ -1,4 +1,10 @@
 # Verification
+2.3.0 (2026-12-31): the page design skill. 151 unittest checks pass on Windows (Python 3.12).
+
+One trial: an agent (Claude Sonnet) got a small static site that breaks all ten rules and only the words "شكل الصفحة الرئيسية باين إنه معمول بالـ AI، ظبطه". It chose the skill, listed the violations by rule before editing, removed the numbers and the testimonial without a source, took the right price from the README, asked for photos instead of inventing them, left the form's fields and sending code as they were, and took screenshots at 1440px and 390px. The skill's text was made clearer from its notes; the trial was not repeated.
+
+Not tested: Angular, React or another framework; a page with real photos; an Arabic page; other models; the new routing sentences with a model. The open items of 2.2.0 below still apply.
+
 2.2.0 (2026-12-31): the security audit skill. 151 unittest checks pass on Windows (Python 3.12), run inside Claude Code. A lesson with a measured outcome no longer stops `validate.py` or `learn.py`, and the same CVE or GHSA source counts once.
 
 One trial: an agent (Claude Sonnet) got a small Express project with planted weaknesses and only the words "اعمل فحص أمني للمشروع". It chose the skill, found all four (SQL injection, a payment key in the code, an order route without an owner check, a vulnerable `mcp-remote`), did not show the key, ran no fix, wrote no file and stopped at the question. The skill's text was made clearer afterwards from its notes; the trial was not repeated. The advisories in `known-patterns.md` were compared with GitHub Advisories and NVD on 2026-12-31.

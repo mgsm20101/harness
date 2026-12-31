@@ -44,6 +44,9 @@
     {"say": "اعمل فحص أمني للموقع وشوف آخر الثغرات المعروفة", "route": ["security"]},
     {"say": "Run a security audit and check for known CVEs", "route": ["security"]},
     {"say": "ضيف حماية لصفحة الإدارة بحيث المدير بس يدخلها", "route": ["workflow"]},
-    {"say": "Is any of our packages vulnerable?", "route": ["security"]}
+    {"say": "Is any of our packages vulnerable?", "route": ["security"]},
+    {"say": "شكل الصفحة الرئيسية باين إنه معمول بالـ AI، ظبطه", "route": ["ui"]},
+    {"say": "Redesign our landing page", "route": ["ui"]},
+    {"say": "الصفحة الرئيسية بتفتح بيضا على الموبايل", "route": ["bug"]}
   ]
 }
