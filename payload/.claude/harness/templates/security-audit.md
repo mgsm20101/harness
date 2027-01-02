@@ -23,6 +23,12 @@ No secret values here: `file:line` and the kind only. If this file can be read b
 | ID | Finding | Severity | Status | Category (general / specific) | Evidence (`file:line` or tool and advisory) | Fix | Follow-up (BUG-NNN, roadmap, none) |
 |---|---|---|---|---|---|---|---|
 
+## Site baseline
+Groups used from Part B: <names>. Every row of Part A and of those groups in harness-security's `site-baseline.md`: `pass`, `fail`, `not checked` or `not applicable`.
+
+| ID | Result | Evidence or reason |
+|---|---|---|
+
 ## Checks
 | Check | Command or method | Exit code | Result |
 |---|---|---|---|

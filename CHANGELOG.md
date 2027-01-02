@@ -1,6 +1,12 @@
 # Changelog
 All notable changes to the harness package. Format: Keep a Changelog. Versions: Semantic Versioning, bumped by change class (`major` → MAJOR, `feature` → MINOR, `small` → PATCH; see `payload/.claude/harness/WORKFLOW.md`).
 
+## [2.4.0] - 2027-01-02
+Class: feature. A list of basic protection for sites and APIs.
+### Added
+- `harness-security/site-baseline.md`: 50 rules for every site and 32 for shops, multi-tenant systems, APIs, AI features, CMS sites, user content and sensitive data, each marked Must or Should, with the sources.
+- The security audit goes through the list and reports each row as pass, fail, not checked or not applicable; the report template has a section for it.
+
 ## [2.3.0] - 2026-12-31
 Class: feature. A page design skill.
 ### Added

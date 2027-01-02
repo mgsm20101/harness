@@ -21,16 +21,17 @@ From the code, list the stack, entry points, sign-in and session boundaries, rol
 
 ## 2. Known vulnerabilities
 The version in the lock file (or installed, when there is no lock file) decides, not the name of the framework. Report a package that the code uses but no manifest lists: it cannot be checked.
-1. Run the audit tool of each stack that the project uses, against the lock file: `npm audit --json`, `pnpm audit`, `yarn npm audit`, `pip-audit`, `dotnet list package --vulnerable --include-transitive`, `cargo audit`, `govulncheck ./...`, `composer audit`, `bundle audit check`. Record the command, exit code and counts. A non-zero exit usually means that it found something.
+1. Run the audit tool of each stack that the project uses, against the lock file: `npm audit --json --package-lock-only`, `pnpm audit`, `yarn npm audit`, `pip-audit`, `dotnet list package --vulnerable --include-transitive`, `cargo audit`, `govulncheck ./...`, `composer audit`, `bundle audit check`. Record the command, exit code and counts. A non-zero exit usually means that it found something.
 2. Runtimes and base images (Node.js, .NET, Python, Docker images) are often not covered by those tools. Compare their versions with the vendor's security page.
-3. For each serious result read the advisory itself (OSV `osv.dev`, GitHub Advisories, NVD, or the vendor) and note the affected range, the fixed version, and whether it is in the CISA KEV list of exploited vulnerabilities. If two sources disagree, prefer the vendor and say so.
+3. For each serious result read the advisory itself (OSV `osv.dev`, GitHub Advisories, NVD, or the vendor) and note the affected range, the fixed version, and whether it is in the CISA KEV list of exploited vulnerabilities (NVD shows this on the page of the CVE). If two sources disagree, prefer the vendor and say so.
 4. Check whether the project really uses the affected part. If it does not, keep the finding as `possible`, lower its severity and give the reason.
 
 List every source you could not open under "Not checked", even when the audit tool itself worked. Never fill in a CVE, a version or a severity from memory.
 
 ## 3. Standard checks
+For a site or an API, go through Part A of [site-baseline.md](site-baseline.md) and the groups of Part B that match, and name the groups you used: what should be protected even when no vulnerability is known. The list below says how to look.
 - **Harness and settings:** `python .claude/harness/tools/validate.py --root . --audit`. Its security lines are findings; missing hooks or records are only a note.
-- **Secrets:** tracked files, `.gitignore` coverage and git history for `.env`, keys and tokens. Use commands that print names and line numbers only, such as `git log --all --name-only -- '*.env' '*.pem' '*.key'` and `git grep -lE <pattern>`.
+- **Secrets:** tracked files, `.gitignore` coverage and git history for `.env`, keys and tokens. Use commands that print names and line numbers only, such as `git log --all --name-only -- '*.env' '*.pem' '*.key'` and `git grep -lE <pattern>`. Never open or print an `.env` or key file: its name and place are enough.
 - **Configuration:** debug mode, CORS, cookie flags, security headers, TLS, default accounts, error pages that show a stack trace.
 - **Code (OWASP Top 10):** authentication and sessions, access to another user's records, injection (SQL, command, template, HTML), requests to addresses the user controls, file paths and uploads, unsafe deserialization, logging of personal data.
 
@@ -49,7 +50,7 @@ For each finding follow the path from the input to the place where damage happen
 Leave out anything with no evidence in this project. A generic warning is not a finding. Give each finding a severity (`critical`, `high`, `medium`, `low`), based on the damage and on how easily it is reached here, and a category: `general` (عام: any application could have it) or `specific` (خاص: from this project's stack, domain or logic). Say what was not checked.
 
 ## 6. Report, then ask
-Show the result in chat first, in the user's language: the verdict in one line, the findings with the most serious first, what was not checked, and the fix you would start with.
+Show the result in chat first, in the user's language: the verdict in one line, the findings with the most serious first, the baseline as counts with its failed and unchecked rows by ID, what was not checked, and the fix you would start with.
 
 Before asking, find out who can read the repository (its remote and whether that is public). Open findings tell an attacker where to look.
 

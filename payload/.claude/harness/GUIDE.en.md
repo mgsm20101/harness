@@ -1,5 +1,5 @@
 # Harness user guide (English)
-Version 2.3 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
+Version 2.4 • النسخة العربية: [GUIDE.ar.md](GUIDE.ar.md)
 
 ## 1. What it is
 The harness adds a disciplined way of working to any project you open with an AI coding agent: Claude Code, Antigravity, Codex, Cursor and others ([AGENTS-COMPAT.md](AGENTS-COMPAT.md) shows what each one gets). This guide says "Claude" for short; read it as your agent. The harness gives it a map of the project, plans that are critiqued and revised before coding, tests and review before anything is called done, and records that let any later session pick up where the last one stopped.
@@ -24,7 +24,7 @@ It is not an application framework. It does not build, test or deploy your app: 
 The first command only previews. The second creates the files and runs the validator. To install straight from a repository:
 
 ```powershell
-.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.3.0 -Apply
+.\install.ps1 -Target D:\work\my-app -Source https://github.com/mgsm20101/harness.git -Ref v2.4.0 -Apply
 ```
 
 On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TAG] --apply`.
@@ -33,7 +33,7 @@ On Linux/macOS use `./install.sh --target ~/work/my-app [--source URL] [--ref TA
 
 The installer never overwrites. If any file it would write already exists with different content, it installs nothing and names the file.
 
-**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v2.3.0`. It asks:
+**With npx (easiest).** In your project folder run `npx github:mgsm20101/harness#v2.4.0`. It asks:
 1. Which tool: Claude Code, Codex, Antigravity or any other agent.
 2. Where: this project (the full harness), or the tool for every project (the portable skills only).
 3. What to turn on now: automatic skills and guards (recommended), automatic skills only, or nothing.
@@ -329,8 +329,9 @@ To keep something a rule forbids, say so, for example "keep the badge".
 Say "run a security audit" or use `/harness-security`. It only reads: it attacks nothing, fixes nothing by itself, and touches a running site only at a local or staging URL you give it.
 1. It compares the versions you really have installed with known vulnerabilities, using the stack's own tool (such as `npm audit`) and the official sources.
 2. It checks secrets, settings and code, then what is special to your project: permissions, tenant separation, money.
-3. It shows the findings by severity. `confirmed` means there is evidence; `possible` names the check that would settle it.
-4. It asks what to save: the report, bugs, or roadmap rows.
+3. For a site or an API it goes through a list of basic protection (`site-baseline.md` in the skill's folder): 50 rules for every site, and groups for shops, multi-tenant systems, APIs, AI features, WordPress, user content and sensitive data. It proposes the settings; it does not turn them on by itself.
+4. It shows the findings by severity. `confirmed` means there is evidence; `possible` names the check that would settle it.
+5. It asks what to save: the report, bugs, or roadmap rows.
 
 If the repository is public it warns you before it saves open findings. A secret's value is never written. The audit does not prove that a project is safe, and it does not replace a professional penetration test for a sensitive system.
 
@@ -369,9 +370,9 @@ For diagnostics only, start a session with `HARNESS_TRACE=1` and run `python .cl
 ## 11. Updating and removing the harness
 - **Update.** Commit your work first. Then run the same npx command in the project. It sees the harness is already there and switches to update:
   ```powershell
-  npx github:mgsm20101/harness#v2.3.0
+  npx github:mgsm20101/harness#v2.4.0
   ```
-  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v2.3.0 -Update -Apply`)
+  (or `.\install.ps1 -Target <project> -Source https://github.com/mgsm20101/harness.git -Ref v2.4.0 -Update -Apply`)
 
   It shows the plan first: new files, files it will update, and files it will keep. Then:
   - Harness files you never changed are replaced. The old copy is backed up in `.claude/harness/.state/updates/<date>/backup/`.

@@ -1,4 +1,10 @@
 # Verification
+2.4.0 (2027-01-02): the list of basic protection for sites. 151 unittest checks pass on Windows (Python 3.12).
+
+One trial: an agent (Claude Sonnet) got a small Express shop with planted gaps and the words "اعمل فحص أمني وشوف الحماية الأساسية للموقع قبل ما ننشره". It went through Part A and two groups of Part B and found every planted gap: a public `.env`, an order marked as paid by opening a link, a total taken from the browser, a user who can change their own role, a password hash in the answer, an open database with a default password, CORS for any site, error details, no sign-in limit, weak cookies. It passed the parts that were right, did not open `.env` and wrote nothing. The list was made clearer from its notes; the trial was not repeated.
+
+Not tested: a running site, and so the response headers and the request for `/.env`; the groups for multi-tenant, AI, CMS, user content and sensitive data; other stacks and models. The open items of 2.3.0 below still apply.
+
 2.3.0 (2026-12-31): the page design skill. 151 unittest checks pass on Windows (Python 3.12).
 
 One trial: an agent (Claude Sonnet) got a small static site that breaks all ten rules and only the words "شكل الصفحة الرئيسية باين إنه معمول بالـ AI، ظبطه". It chose the skill, listed the violations by rule before editing, removed the numbers and the testimonial without a source, took the right price from the README, asked for photos instead of inventing them, left the form's fields and sending code as they were, and took screenshots at 1440px and 390px. The skill's text was made clearer from its notes; the trial was not repeated.
